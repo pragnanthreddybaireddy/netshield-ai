@@ -360,7 +360,7 @@ export const BankingPortal: React.FC = () => {
       setFeedback({
         type: 'allow',
         title: 'Connection Error',
-        message: 'Unable to reach Apex Trust Bank authentication service.',
+        message: 'Unable to reach Swetha Trusted Bank authentication service.',
       });
     } finally {
       setSubmitting(false);
@@ -414,7 +414,7 @@ export const BankingPortal: React.FC = () => {
       setFeedback({
         type: 'allow',
         title: 'Connection Error',
-        message: 'Unable to reach Apex Trust Bank registration service.',
+        message: 'Unable to reach Swetha Trusted Bank registration service.',
       });
     } finally {
       setSubmitting(false);
@@ -479,7 +479,7 @@ export const BankingPortal: React.FC = () => {
       setFeedback({
         type: 'allow',
         title: 'Connection Error',
-        message: 'Unable to reach Apex Trust Bank password reset service.',
+        message: 'Unable to reach Swetha Trusted Bank password reset service.',
       });
     } finally {
       setSubmitting(false);
@@ -706,7 +706,7 @@ export const BankingPortal: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="text-base sm:text-lg font-semibold tracking-tight text-white leading-none">
-              Apex Trust Bank
+              Swetha Trusted Bank
             </div>
             <div className="text-[11px] sm:text-xs text-[#8ba5c0] mt-0.5 truncate">
               Protected by ShieldX · Powered by NetShield AI
@@ -1494,7 +1494,7 @@ export const BankingPortal: React.FC = () => {
                       Bank Amount Transactions Ledger
                     </h2>
                     <p className="text-xs text-[#8ea8c2] mt-0.5">
-                      Live monitor of all customer-to-customer amount transfers across Apex Trust Bank.
+                      Live monitor of all customer-to-customer amount transfers across Swetha Trusted Bank.
                     </p>
                   </div>
                   {transactions.length === 0 ? (

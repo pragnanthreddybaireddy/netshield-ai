@@ -393,7 +393,7 @@ function DashboardView() {
           onUnblockIp={handleUnblockIp}
           isInjecting={isInjecting}
           onNavigateToPortal={() => {
-            setTransitionLoaderMsg('Opening Apex Trust Banking Portal...');
+            setTransitionLoaderMsg('Opening Swetha Trusted Bank Portal...');
             window.setTimeout(() => {
               window.location.href = '/portal';
             }, 420);

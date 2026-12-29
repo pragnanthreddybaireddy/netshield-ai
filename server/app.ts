@@ -211,7 +211,7 @@ export function createApp(): express.Express {
     res.json(result);
   });
 
-  // --- Apex Trust Banking Portal: CAPTCHA challenge, Registration & Password Reset ---
+  // --- Swetha Trusted Bank: CAPTCHA challenge, Registration & Password Reset ---
   app.get('/api/portal/captcha', (_req, res) => {
     pruneExpiredCaptchas();
     const a = crypto.randomInt(1, 10);
@@ -241,7 +241,7 @@ export function createApp(): express.Express {
         scenario: 'registration_declined',
         sourceIp,
         sourceGeoId,
-        portalName: 'Apex Bank · Registration',
+        portalName: 'Swetha Trusted Bank · Registration',
         targetAccount: normUsername,
         protocol: 'HTTPS',
         port: 443,
@@ -354,7 +354,7 @@ export function createApp(): express.Express {
     });
   });
 
-  // --- Apex Trust Banking Portal: Real Login Handler Connected to NetShield AI ---
+  // --- Swetha Trusted Bank: Real Login Handler Connected to NetShield AI ---
   app.post('/api/portal/login', async (req, res) => {
     const portalId = String(req.body?.portalId || 'net-banking');
     const portal = BANK_PORTALS[portalId] ?? BANK_PORTALS['net-banking'];
@@ -385,7 +385,7 @@ export function createApp(): express.Express {
         scenario: 'brute_force',
         sourceIp,
         sourceGeoId,
-        portalName: `Apex Bank · ${portal.name}`,
+        portalName: `Swetha Trusted Bank · ${portal.name}`,
         targetAccount: normUsername,
         protocol: 'HTTPS',
         port: 443,
@@ -428,7 +428,7 @@ export function createApp(): express.Express {
         scenario: 'unauthorized_access',
         sourceIp,
         sourceGeoId,
-        portalName: `Apex Bank · ${portal.name}`,
+        portalName: `Swetha Trusted Bank · ${portal.name}`,
         targetAccount: normUsername,
         protocol: 'HTTPS',
         port: 443,
@@ -518,7 +518,7 @@ export function createApp(): express.Express {
           scenario: 'unusual_location',
           sourceIp,
           sourceGeoId,
-          portalName: `Apex Bank · ${portal.name}`,
+          portalName: `Swetha Trusted Bank · ${portal.name}`,
           targetAccount: normUsername,
           protocol: 'HTTPS',
           port: 443,
@@ -556,7 +556,7 @@ export function createApp(): express.Express {
         scenario: 'normal',
         sourceIp,
         sourceGeoId,
-        portalName: `Apex Bank · ${portal.name}`,
+        portalName: `Swetha Trusted Bank · ${portal.name}`,
         targetAccount: normUsername,
         protocol: 'HTTPS',
         port: 443,
@@ -586,7 +586,7 @@ export function createApp(): express.Express {
       scenario: failedLogins >= 3 ? 'brute_force' : 'normal',
       sourceIp,
       sourceGeoId,
-      portalName: `Apex Bank · ${portal.name}`,
+      portalName: `Swetha Trusted Bank · ${portal.name}`,
       targetAccount: normUsername,
       protocol: 'HTTPS',
       port: 443,
@@ -614,7 +614,7 @@ export function createApp(): express.Express {
     });
   });
 
-  // --- Apex Trust Banking Portal: Data Export Trigger (Unusual Data Transfer Demo) ---
+  // --- Swetha Trusted Bank: Data Export Trigger (Unusual Data Transfer Demo) ---
   app.post('/api/portal/export', (req, res) => {
     const portalId = String(req.body?.portalId || 'net-banking');
     const portal = BANK_PORTALS[portalId] ?? BANK_PORTALS['net-banking'];
@@ -629,7 +629,7 @@ export function createApp(): express.Express {
       scenario: exportType === 'bulk_ledger' ? 'data_transfer' : 'normal',
       sourceIp,
       sourceGeoId,
-      portalName: `Apex Bank · ${portal.name}`,
+      portalName: `Swetha Trusted Bank · ${portal.name}`,
       targetAccount: username,
       protocol: 'TLS/EXPORT',
       port: 443,
@@ -650,7 +650,7 @@ export function createApp(): express.Express {
     });
   });
 
-  // --- Apex Trust Banking Portal: Restricted Page Access Check (Unauthorized Access Demo) ---
+  // --- Swetha Trusted Bank: Restricted Page Access Check (Unauthorized Access Demo) ---
   app.post('/api/portal/access', (req, res) => {
     const portalId = String(req.body?.portalId || 'net-banking');
     const portal = BANK_PORTALS[portalId] ?? BANK_PORTALS['net-banking'];
@@ -674,7 +674,7 @@ export function createApp(): express.Express {
       scenario: authorized ? 'normal' : 'unauthorized_access',
       sourceIp,
       sourceGeoId,
-      portalName: `Apex Bank · ${portal.name}`,
+      portalName: `Swetha Trusted Bank · ${portal.name}`,
       targetAccount: username,
       protocol: 'HTTPS',
       port: 443,
@@ -725,7 +725,7 @@ export function createApp(): express.Express {
         scenario: 'registration_declined',
         sourceIp,
         sourceGeoId,
-        portalName: 'Apex Bank · Bank Staff',
+        portalName: 'Swetha Trusted Bank · Bank Staff',
         targetAccount: normUsername,
         protocol: 'HTTPS',
         port: 443,
@@ -799,7 +799,7 @@ export function createApp(): express.Express {
       scenario: 'normal',
       sourceIp,
       sourceGeoId,
-      portalName: 'Apex Bank · Money Transfer',
+      portalName: 'Swetha Trusted Bank · Money Transfer',
       targetAccount: `${fromUsername.toLowerCase()} -> ${toUsername.toLowerCase()}`,
       protocol: 'HTTPS',
       port: 443,
