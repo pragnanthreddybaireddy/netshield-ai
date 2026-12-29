@@ -171,6 +171,7 @@ export function createApp(): express.Express {
       'data_transfer',
       'unusual_location',
       'unauthorized_access',
+      'registration_declined',
       'normal',
     ];
     const scenario: ScenarioType = valid.includes(body.scenario)
@@ -222,11 +223,37 @@ export function createApp(): express.Express {
 
   app.post('/api/portal/register', async (req, res) => {
     const username = String(req.body?.username || '');
+    const normUsername = username.trim().toLowerCase();
     const email = String(req.body?.email || '');
     const password = String(req.body?.password || '');
     const requestedRole = req.body?.role === 'Bank Staff' ? 'Bank Staff' : 'Customer Banking';
+    const sourceIp = getClientIp(req);
+    const sourceGeoId = getSourceGeoId(req.body?.sourceGeoId);
 
-    if (Object.prototype.hasOwnProperty.call(USER_ASSIGNED_PORTAL, username.trim().toLowerCase())) {
+    if (normUsername && agentEngine.isBlocked(sourceIp, normUsername)) {
+      agentEngine.ingestExternalEvent({
+        scenario: 'registration_declined',
+        sourceIp,
+        sourceGeoId,
+        portalName: 'Apex Bank · Registration',
+        targetAccount: normUsername,
+        protocol: 'HTTPS',
+        port: 443,
+        failedLogins: 0,
+        dataTransferMB: 0.1,
+        isOffHours: false,
+        isTrustedSubnet: false,
+        isCriticalTarget: true,
+      });
+      res.status(403).json({
+        registered: false,
+        blocked: true,
+        message: 'Registration blocked by NetShield AI (R6: Declined Registration Policy). Unblock in NetShield AI → Blocked IPs.',
+      });
+      return;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(USER_ASSIGNED_PORTAL, normUsername)) {
       res.status(409).json({
         registered: false,
         message: 'That username is reserved for built-in Bank Admin or Staff accounts and cannot be registered.',
@@ -676,12 +703,40 @@ export function createApp(): express.Express {
 
   app.post('/api/portal/staff/verify-user', async (req, res) => {
     const username = String(req.body?.username || '').trim();
+    const normUsername = username.toLowerCase();
     const approve = Boolean(req.body?.approve);
+    const sourceIp = getClientIp(req);
+    const sourceGeoId = getSourceGeoId(req.body?.sourceGeoId);
+
     const result = await userStore.setVerificationStatus(username, 'Customer Banking', approve);
     if (!result.ok) {
       res.status(result.status).json(result);
       return;
     }
+
+    if (!approve && normUsername) {
+      const blockResult = agentEngine.ingestExternalEvent({
+        scenario: 'registration_declined',
+        sourceIp,
+        sourceGeoId,
+        portalName: 'Apex Bank · Bank Staff',
+        targetAccount: normUsername,
+        protocol: 'HTTPS',
+        port: 443,
+        failedLogins: 0,
+        dataTransferMB: 0.1,
+        isOffHours: false,
+        isTrustedSubnet: false,
+        isCriticalTarget: true,
+      });
+      res.json({
+        ...result,
+        blocked: blockResult.blocked,
+        decision: blockResult.decision,
+      });
+      return;
+    }
+
     res.json(result);
   });
 

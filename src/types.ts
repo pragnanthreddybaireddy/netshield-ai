@@ -5,6 +5,7 @@ export type ScenarioType =
   | 'data_transfer'
   | 'unusual_location'
   | 'unauthorized_access'
+  | 'registration_declined'
   | 'normal';
 
 export type AgentCycleStage =

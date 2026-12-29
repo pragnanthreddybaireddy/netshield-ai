@@ -616,7 +616,7 @@ export const BankingPortal: React.FC = () => {
         type: 'ok',
         text: approve
           ? `Customer "${targetUsername}" verified and activated.`
-          : `Pending customer "${targetUsername}" rejected and removed.`,
+          : `Pending customer "${targetUsername}" declined and blocked by NetShield AI (R6).`,
       });
       await loadRoleData(session);
     } catch {

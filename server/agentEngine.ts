@@ -86,7 +86,7 @@ const SIM_NORMAL_IPS = [
   '10.0.19.47',
 ];
 
-// Knowledge Base: 5 Formal Propositional Logic Rules for Forward & Backward Chaining
+// Knowledge Base: 6 Formal Propositional Logic Rules for Forward & Backward Chaining
 export const KNOWLEDGE_BASE_RULES: KnowledgeRule[] = [
   {
     id: 'R1',
@@ -132,11 +132,21 @@ export const KNOWLEDGE_BASE_RULES: KnowledgeRule[] = [
       'data_volume_extreme',
       'suspicious_activity',
       'critical_policy_violation',
+      'registration_declined',
       'ip_already_blocked',
     ],
     conclusion: 'goal_allow',
     category: 'normal',
     explanation: 'Verified low-risk activity with normal volume and expected location is allowed and logged.',
+  },
+  {
+    id: 'R6',
+    name: 'Declined Registration Policy (Block)',
+    antecedents: ['registration_declined'],
+    negatedAntecedents: ['ip_already_blocked'],
+    conclusion: 'goal_block_ip',
+    category: 'severity',
+    explanation: 'Users whose registration is declined by Bank Staff are immediately blocked by NetShield AI.',
   },
 ];
 
@@ -793,7 +803,10 @@ class NetShieldAgentEngine {
   public isBlocked(sourceIp: string, targetAccount?: string): BlockedIpRecord | undefined {
     const key = targetAccount ? `${sourceIp}::${targetAccount}` : sourceIp;
     return this.state.blockedIps.find(
-      (b) => b.blockKey === key || (!b.blockKey && b.ip === sourceIp)
+      (b) =>
+        b.blockKey === key ||
+        (Boolean(targetAccount) && b.targetAccount === targetAccount) ||
+        (!b.blockKey && b.ip === sourceIp)
     );
   }
 
@@ -1005,8 +1018,12 @@ class NetShieldAgentEngine {
     const alreadyBlocked = Boolean(blockedMatch);
     const isImpossibleTravel = scenario === 'unusual_location';
     const isUnauthorized = scenario === 'unauthorized_access';
+    const isRegistrationDeclined = scenario === 'registration_declined';
 
     const initialFacts: string[] = [];
+    if (isRegistrationDeclined) {
+      initialFacts.push('registration_declined');
+    }
     if (failedLogins >= 5) {
       initialFacts.push('repeated_source_ip', 'failed_logins_high');
     } else if (failedLogins >= 3) {
@@ -1044,7 +1061,8 @@ class NetShieldAgentEngine {
       failedLogins < 3 &&
       dataTransferMB < 500 &&
       !isImpossibleTravel &&
-      !isUnauthorized
+      !isUnauthorized &&
+      !isRegistrationDeclined
     ) {
       initialFacts.push('legitimate_auth_pattern');
     }
@@ -1052,7 +1070,7 @@ class NetShieldAgentEngine {
       initialFacts.push('ip_already_blocked');
     }
 
-    // 3. REASONING ENGINE: Forward chaining inference over Knowledge Base (R1–R5)
+    // 3. REASONING ENGINE: Forward chaining inference over Knowledge Base (R1–R6)
     const { derivedFacts, firedRules } = runForwardChaining(initialFacts);
 
     // 4. DECISION ENGINE: Map derived conclusions to classification & goal state
@@ -1086,6 +1104,8 @@ class NetShieldAgentEngine {
         summary = `Impossible travel on ${targetLabel}: ${previousLocation ?? 'previous city'} → ${sourceGeo.city} (${travelDistanceKm ?? 0} km) blocked.`;
       } else if (scenario === 'unauthorized_access') {
         summary = `Unauthorized access attempt by ${targetAccount ?? sourceIp} to ${targetResource ?? targetLabel} blocked.`;
+      } else if (scenario === 'registration_declined') {
+        summary = `Registration declined by Bank Staff for ${targetAccount ?? sourceIp} — user blocked by NetShield AI (R6).`;
       } else {
         summary = `Unusual off-hours transfer on ${targetLabel} from ${sourceIp} (${dataTransferMB} MB) blocked.`;
       }
