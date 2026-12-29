@@ -21,6 +21,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
+import { NetShieldLoader } from './NetShieldLoader';
 
 interface LocationOption {
   id: string;
@@ -147,6 +148,7 @@ export const BankingPortal: React.FC = () => {
   const [captchaLoading, setCaptchaLoading] = useState<boolean>(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [transitionLoaderMsg, setTransitionLoaderMsg] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const [feedback, setFeedback] = useState<PortalFeedback | null>(null);
   const [session, setSession] = useState<SessionInfo | null>(() => {
@@ -251,6 +253,7 @@ export const BankingPortal: React.FC = () => {
     e.preventDefault();
     if (cooldown > 0 || submitting) return;
     setSubmitting(true);
+    setTransitionLoaderMsg(`Authenticating ${selectedPortal.name} with ShieldX...`);
     try {
       const res = await fetch('/api/portal/login', {
         method: 'POST',
@@ -361,6 +364,7 @@ export const BankingPortal: React.FC = () => {
       });
     } finally {
       setSubmitting(false);
+      setTransitionLoaderMsg(null);
     }
   };
 
@@ -414,6 +418,7 @@ export const BankingPortal: React.FC = () => {
       });
     } finally {
       setSubmitting(false);
+      setTransitionLoaderMsg(null);
     }
   };
 
@@ -478,6 +483,7 @@ export const BankingPortal: React.FC = () => {
       });
     } finally {
       setSubmitting(false);
+      setTransitionLoaderMsg(null);
     }
   };
 
@@ -708,13 +714,19 @@ export const BankingPortal: React.FC = () => {
           </div>
         </div>
 
-        <a
-          href="/"
-          className="flex items-center gap-1.5 text-xs font-medium text-[#7dd3fc] hover:text-white border border-white/15 hover:border-[#38bdf8]/60 rounded-md px-3 py-1.5 transition-colors whitespace-nowrap"
+        <button
+          type="button"
+          onClick={() => {
+            setTransitionLoaderMsg('Returning to NetShield AI Dashboard...');
+            window.setTimeout(() => {
+              window.location.href = '/';
+            }, 420);
+          }}
+          className="flex items-center gap-1.5 text-xs font-medium text-[#7dd3fc] hover:text-white border border-white/15 hover:border-[#38bdf8]/60 rounded-md px-3 py-1.5 transition-colors whitespace-nowrap cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           NetShield AI Dashboard
-        </a>
+        </button>
       </header>
 
       {/* Main Workspace */}
@@ -1162,9 +1174,13 @@ export const BankingPortal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setSession(null);
-                    setExportStatus(null);
-                    setRoleActionMessage(null);
+                    setTransitionLoaderMsg('Signing out securely...');
+                    window.setTimeout(() => {
+                      setSession(null);
+                      setExportStatus(null);
+                      setRoleActionMessage(null);
+                      setTransitionLoaderMsg(null);
+                    }, 420);
                   }}
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/15 text-xs text-[#c7d9ea] hover:border-white/35 hover:text-white cursor-pointer"
                 >
@@ -1737,6 +1753,7 @@ export const BankingPortal: React.FC = () => {
           </div>
         )}
       </main>
+      {transitionLoaderMsg && <NetShieldLoader overlay message={transitionLoaderMsg} />}
     </div>
   );
 };

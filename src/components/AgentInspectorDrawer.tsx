@@ -37,6 +37,7 @@ interface AgentInspectorDrawerProps {
   onInjectScenario: (scenario: ScenarioType) => Promise<void>;
   onUnblockIp: (ip: string) => void;
   isInjecting: boolean;
+  onNavigateToPortal: () => void;
 }
 
 export const AgentInspectorDrawer: React.FC<AgentInspectorDrawerProps> = ({
@@ -53,6 +54,7 @@ export const AgentInspectorDrawer: React.FC<AgentInspectorDrawerProps> = ({
   onInjectScenario,
   onUnblockIp,
   isInjecting,
+  onNavigateToPortal,
 }) => {
   if (!open) return null;
 
@@ -152,13 +154,14 @@ export const AgentInspectorDrawer: React.FC<AgentInspectorDrawerProps> = ({
                   <RotateCcw className="w-4 h-4" />
                   Reset
                 </button>
-                <a
-                  href="/portal"
-                  className="ml-auto flex items-center gap-2 px-3.5 py-2 rounded-md border border-[#38bdf8]/55 bg-[#0a2444] text-[#7dd3fc] text-sm font-medium hover:border-[#38bdf8] hover:text-white transition-colors"
+                <button
+                  type="button"
+                  onClick={onNavigateToPortal}
+                  className="ml-auto flex items-center gap-2 px-3.5 py-2 rounded-md border border-[#38bdf8]/55 bg-[#0a2444] text-[#7dd3fc] text-sm font-medium hover:border-[#38bdf8] hover:text-white transition-colors cursor-pointer"
                 >
                   <Landmark className="w-4 h-4" />
                   Banking Portal
-                </a>
+                </button>
               </div>
 
               {/* Scenario Triggers */}

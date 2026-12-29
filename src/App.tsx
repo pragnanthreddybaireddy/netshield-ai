@@ -13,6 +13,7 @@ import {
   type InspectorTab,
 } from './components/AgentInspectorDrawer';
 import { BankingPortal } from './components/BankingPortal';
+import { NetShieldLoader } from './components/NetShieldLoader';
 import type {
   AgentSnapshot,
   ConsoleLogEntry,
@@ -28,71 +29,6 @@ function formatCompactCount(n: number): string {
   return String(n);
 }
 
-function NetShieldLoader({ message = 'Initializing NetShield AI...' }: { message?: string }) {
-  return (
-    <div className="min-h-screen w-full cyber-bg flex flex-col items-center justify-center p-6 text-center select-none">
-      <div className="relative flex items-center justify-center w-36 h-36 sm:w-44 sm:h-44">
-        {/* Outer rotating cyber ring */}
-        <svg
-          className="ns-loader-ring-outer absolute inset-0 w-full h-full"
-          viewBox="0 0 120 120"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle
-            cx="60"
-            cy="60"
-            r="54"
-            stroke="#00d9ff"
-            strokeOpacity="0.45"
-            strokeWidth="2"
-            strokeDasharray="18 10 6 10"
-            strokeLinecap="round"
-          />
-        </svg>
-
-        {/* Inner counter-rotating ring */}
-        <svg
-          className="ns-loader-ring-inner absolute inset-3 w-[calc(100%-24px)] h-[calc(100%-24px)]"
-          viewBox="0 0 120 120"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle
-            cx="60"
-            cy="60"
-            r="50"
-            stroke="#00ff88"
-            strokeOpacity="0.6"
-            strokeWidth="2"
-            strokeDasharray="10 14"
-            strokeLinecap="round"
-          />
-        </svg>
-
-        {/* Center glowing shield */}
-        <div className="ns-loader-pulse relative z-10 flex items-center justify-center">
-          <BrandShieldIcon className="w-16 h-18 sm:w-20 sm:h-22 drop-shadow-[0_0_20px_rgba(0,217,255,0.6)]" />
-        </div>
-      </div>
-
-      <div className="mt-5 space-y-1.5">
-        <div className="font-display text-2xl sm:text-3xl font-bold tracking-[0.14em] text-[#24dcff] glow-text-cyan uppercase">
-          NetShield AI
-        </div>
-        <div className="text-xs sm:text-sm font-mono text-[#8bc9ff]">
-          {message}
-        </div>
-      </div>
-
-      {/* Animated scan progress bar */}
-      <div className="mt-5 w-56 sm:w-72 h-1.5 rounded-full bg-[#072042] border border-[#00d9ff]/30 overflow-hidden">
-        <div className="ns-loader-sweep h-full w-2/5 rounded-full bg-gradient-to-r from-[#00d9ff] via-[#00ff88] to-[#00d9ff]" />
-      </div>
-    </div>
-  );
-}
-
 function DashboardView() {
   const [snapshot, setSnapshot] = useState<AgentSnapshot | null>(null);
   const [mapFilter, setMapFilter] = useState<ThreatLevel | 'all'>('all');
@@ -101,6 +37,7 @@ function DashboardView() {
   const [selectedEvent, setSelectedEvent] = useState<NetworkEvent | null>(null);
   const [isInjecting, setIsInjecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [transitionLoaderMsg, setTransitionLoaderMsg] = useState<string | null>(null);
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -181,10 +118,19 @@ function DashboardView() {
     if (res.ok) setSnapshot(await res.json());
   };
 
-  const openInspector = (tab: InspectorTab, eventId?: string) => {
+  const openInspector = (tab: InspectorTab, eventId?: string, loaderLabel?: string) => {
     if (eventId && snapshot) {
       const match = snapshot.recentEvents.find((e) => e.id === eventId);
       if (match) setSelectedEvent(match);
+    }
+    if (loaderLabel) {
+      setTransitionLoaderMsg(loaderLabel);
+      window.setTimeout(() => {
+        setInspectorTab(tab);
+        setDrawerOpen(true);
+        setTransitionLoaderMsg(null);
+      }, 420);
+      return;
     }
     setInspectorTab(tab);
     setDrawerOpen(true);
@@ -348,7 +294,7 @@ function DashboardView() {
             {/* 1. Events Card */}
             <button
               type="button"
-              onClick={() => openInspector('events')}
+              onClick={() => openInspector('events', undefined, 'Loading Security Events...')}
               className="hud-panel-blue flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-5 px-3 sm:px-6 py-3 sm:py-4 min-h-[88px] sm:min-h-[112px] flex-1 lg:max-h-[145px] text-left cursor-pointer hover:brightness-110 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00d9ff]"
             >
               <EventsBarsIcon className="w-8 h-7 sm:w-16 sm:h-14 shrink-0" />
@@ -370,7 +316,7 @@ function DashboardView() {
             {/* 2. Threats Card */}
             <button
               type="button"
-              onClick={() => openInspector('controls')}
+              onClick={() => openInspector('controls', undefined, 'Loading Threat Intelligence...')}
               className="hud-panel-red flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-5 px-3 sm:px-6 py-3 sm:py-4 min-h-[88px] sm:min-h-[112px] flex-1 lg:max-h-[145px] text-left cursor-pointer hover:brightness-110 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b5c]"
             >
               <ThreatsTriangleIcon className="w-8 h-7 sm:w-16 sm:h-14 shrink-0" />
@@ -392,7 +338,7 @@ function DashboardView() {
             {/* 3. Blocked Card */}
             <button
               type="button"
-              onClick={() => openInspector('blocked')}
+              onClick={() => openInspector('blocked', undefined, 'Loading Blocked IPs & Rules...')}
               className="hud-panel-green flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-5 px-3 sm:px-6 py-3 sm:py-4 min-h-[88px] sm:min-h-[112px] flex-1 lg:max-h-[145px] text-left cursor-pointer hover:brightness-110 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00ff88]"
             >
               <BlockedShieldIcon className="w-8 h-8 sm:w-15 sm:h-15 shrink-0" />
@@ -446,8 +392,16 @@ function DashboardView() {
           onInjectScenario={handleInjectScenario}
           onUnblockIp={handleUnblockIp}
           isInjecting={isInjecting}
+          onNavigateToPortal={() => {
+            setTransitionLoaderMsg('Opening Apex Trust Banking Portal...');
+            window.setTimeout(() => {
+              window.location.href = '/portal';
+            }, 420);
+          }}
         />
       )}
+
+      {transitionLoaderMsg && <NetShieldLoader overlay message={transitionLoaderMsg} />}
     </div>
   );
 }
