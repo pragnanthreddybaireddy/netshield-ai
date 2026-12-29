@@ -112,14 +112,14 @@ export const LiveThreatMap: React.FC<LiveThreatMapProps> = ({
 
   return (
     <div className="relative w-full h-full flex flex-col select-none">
-      {/* Header row inside Live Threat Map panel */}
-      <div className="flex items-center justify-between px-5 pt-3.5 pb-1 z-10">
-        <div className="flex items-center gap-2.5">
+      {/* Header Row inside Live Threat Map panel */}
+      <div className="flex items-center justify-between px-3 sm:px-5 pt-3 sm:pt-3.5 pb-1 z-10 gap-2">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <span
-            className="w-3.5 h-3.5 rounded-full bg-[#00e5ff] shrink-0"
+            className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-[#00e5ff] shrink-0"
             style={{ boxShadow: '0 0 12px #00e5ff, 0 0 22px rgba(0,229,255,0.65)' }}
           />
-          <h2 className="font-display text-[21px] sm:text-[23px] font-semibold tracking-wide text-white leading-none">
+          <h2 className="font-display text-[17px] sm:text-[23px] font-semibold tracking-wide text-white leading-none truncate">
             Live Threat Map
           </h2>
         </div>

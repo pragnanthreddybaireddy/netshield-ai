@@ -693,16 +693,16 @@ export const BankingPortal: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#07111e] text-[#e8eef7] flex flex-col">
       {/* Top Institutional Bank Bar */}
-      <header className="border-b border-white/10 bg-[#0a1829]/95 px-5 sm:px-8 py-3.5 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#12314f] border border-[#38bdf8]/35 flex items-center justify-center">
+      <header className="border-b border-white/10 bg-[#0a1829]/95 px-4 sm:px-8 py-3 sm:py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-[#12314f] border border-[#38bdf8]/35 flex items-center justify-center shrink-0">
             <Landmark className="w-5 h-5 text-[#67e8f9]" />
           </div>
-          <div>
-            <div className="text-lg font-semibold tracking-tight text-white leading-none">
+          <div className="min-w-0">
+            <div className="text-base sm:text-lg font-semibold tracking-tight text-white leading-none">
               Apex Trust Bank
             </div>
-            <div className="text-xs text-[#8ba5c0] mt-0.5">
+            <div className="text-[11px] sm:text-xs text-[#8ba5c0] mt-0.5 truncate">
               Protected by ShieldX · Powered by NetShield AI
             </div>
           </div>
@@ -718,9 +718,9 @@ export const BankingPortal: React.FC = () => {
       </header>
 
       {/* Main Workspace */}
-      <main className="flex-1 flex items-center justify-center p-5 sm:p-8">
+      <main className="flex-1 flex items-center justify-center p-3 sm:p-8">
         {!session ? (
-          <div className="w-full max-w-[540px] rounded-xl border border-white/12 bg-[#0c1d33] p-6 sm:p-8 flex flex-col gap-5">
+          <div className="w-full max-w-[540px] rounded-xl border border-white/12 bg-[#0c1d33] p-4 sm:p-8 flex flex-col gap-5">
             <div>
               <div className="flex items-center gap-2 text-xs font-medium text-[#6ee7b7]">
                 <ShieldCheck className="w-4 h-4" />
@@ -746,8 +746,8 @@ export const BankingPortal: React.FC = () => {
               </p>
 
               {/* Auth Mode Tabs */}
-              <div className="mt-4 flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-                <div className="flex items-center gap-2">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => switchAuthMode('login')}
@@ -1135,7 +1135,7 @@ export const BankingPortal: React.FC = () => {
           </div>
         ) : (
           /* Role-Specific Authenticated Banking Portal Workspace */
-          <div className="w-full max-w-[920px] rounded-xl border border-white/12 bg-[#0c1d33] p-6 sm:p-8 space-y-6">
+          <div className="w-full max-w-[920px] rounded-xl border border-white/12 bg-[#0c1d33] p-4 sm:p-8 space-y-5 sm:space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
               <div>
                 <div className="flex items-center gap-2 text-xs text-[#6ee7b7]">

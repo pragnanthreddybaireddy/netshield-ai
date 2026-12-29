@@ -78,12 +78,12 @@ export const AgentInspectorDrawer: React.FC<AgentInspectorDrawerProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#00d9ff]/25">
-          <div>
-            <h2 className="font-display text-xl font-bold tracking-wide text-[#00d9ff] leading-tight">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#00d9ff]/25 gap-3">
+          <div className="min-w-0">
+            <h2 className="font-display text-lg sm:text-xl font-bold tracking-wide text-[#00d9ff] leading-tight truncate">
               ShieldX — Autonomous Security Agent
             </h2>
-            <p className="text-[11px] font-mono text-[#8bc9ff] mt-0.5">
+            <p className="text-[11px] font-mono text-[#8bc9ff] mt-0.5 truncate">
               Powered by NetShield AI · Detect. Analyze. Protect. Respond.
             </p>
           </div>
@@ -91,14 +91,14 @@ export const AgentInspectorDrawer: React.FC<AgentInspectorDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close console"
-            className="p-2 rounded-md border border-[#00d9ff]/30 text-[#7ceeff] hover:text-white hover:border-[#00d9ff] transition-colors cursor-pointer"
+            className="p-2 rounded-md border border-[#00d9ff]/30 text-[#7ceeff] hover:text-white hover:border-[#00d9ff] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-1.5 px-6 py-2.5 border-b border-[#00d9ff]/20 overflow-x-auto cyber-scroll">
+        <div className="flex items-center gap-1.5 px-4 sm:px-6 py-2.5 border-b border-[#00d9ff]/20 overflow-x-auto cyber-scroll">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (

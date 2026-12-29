@@ -130,10 +130,10 @@ function DashboardView() {
   };
 
   return (
-    <div className="relative min-h-screen lg:h-screen lg:overflow-hidden w-full cyber-bg p-2.5 sm:p-4 flex flex-col">
+    <div className="relative min-h-screen lg:h-screen lg:overflow-hidden w-full overflow-x-hidden cyber-bg p-2 sm:p-4 flex flex-col">
       {/* Outer Cyberpunk HUD Frame SVG traces matching reference border */}
       <svg
-        className="pointer-events-none fixed inset-0 w-full h-full z-0"
+        className="pointer-events-none fixed inset-0 w-full h-full z-0 hidden md:block"
         preserveAspectRatio="none"
         viewBox="0 0 1440 810"
         fill="none"
@@ -174,22 +174,22 @@ function DashboardView() {
       </svg>
 
       {/* Main HUD Container inside outer frame */}
-      <div className="relative z-10 flex flex-col flex-1 min-h-0 px-3 sm:px-5 pt-1 pb-2 gap-3.5 max-w-[1680px] w-full mx-auto">
-        {/* TOP HEADER ROW — exact match to reference */}
-        <header className="flex items-center justify-between gap-4 pt-1 pb-0.5 shrink-0">
+      <div className="relative z-10 flex flex-col flex-1 min-h-0 px-2 sm:px-5 pt-1 pb-2 gap-3 sm:gap-3.5 max-w-[1680px] w-full mx-auto">
+        {/* TOP HEADER ROW — responsive for mobile & desktop */}
+        <header className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-4 pt-1 pb-0.5 shrink-0">
           {/* Left: Shield Emblem + NetShield AI + Subtitle */}
           <button
             type="button"
             onClick={() => openInspector('controls')}
             title="Open NetShield AI Console"
-            className="flex items-center gap-3.5 text-left cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00d9ff] rounded-md"
+            className="flex items-center gap-2.5 sm:gap-3.5 text-left cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00d9ff] rounded-md min-w-0"
           >
-            <BrandShieldIcon className="w-11 h-12 sm:w-12 sm:h-14 shrink-0 transition-transform duration-200 group-hover:scale-105" />
-            <div className="leading-tight">
-              <h1 className="font-display text-[30px] sm:text-[38px] font-bold tracking-wide text-[#24dcff] glow-text-cyan leading-[1.02] whitespace-nowrap">
+            <BrandShieldIcon className="w-9 h-10 sm:w-12 sm:h-14 shrink-0 transition-transform duration-200 group-hover:scale-105" />
+            <div className="leading-tight min-w-0">
+              <h1 className="font-display text-[22px] sm:text-[38px] font-bold tracking-wide text-[#24dcff] glow-text-cyan leading-[1.02]">
                 ShieldX
               </h1>
-              <p className="text-[13px] sm:text-[14.5px] font-medium tracking-wide text-[#8bc9ff] whitespace-nowrap mt-0.5">
+              <p className="text-[11px] sm:text-[14.5px] font-medium tracking-wide text-[#8bc9ff] sm:whitespace-nowrap mt-0.5 truncate">
                 Autonomous Security Agent · Powered by NetShield AI
               </p>
             </div>
@@ -200,10 +200,10 @@ function DashboardView() {
             type="button"
             onClick={handleToggleRunning}
             aria-label={snapshot?.running ? 'Pause autonomous agent' : 'Start autonomous agent'}
-            className="flex items-center gap-3 px-4 sm:px-6 py-2 sm:py-2.5 rounded-lg border border-[#00c8ff]/65 bg-[#031938]/80 shadow-[0_0_20px_rgba(0,195,255,0.2)] hover:border-[#00f59b] transition-colors cursor-pointer shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00ff88]"
+            className="flex items-center gap-2 sm:gap-3 px-3 sm:px-6 py-1.5 sm:py-2.5 rounded-lg border border-[#00c8ff]/65 bg-[#031938]/80 shadow-[0_0_20px_rgba(0,195,255,0.2)] hover:border-[#00f59b] transition-colors cursor-pointer shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00ff88]"
           >
             <span
-              className="w-4 h-4 rounded-full shrink-0"
+              className="w-2.5 h-2.5 sm:w-4 sm:h-4 rounded-full shrink-0"
               style={{
                 backgroundColor: snapshot?.running !== false ? '#00ff88' : '#ffaa2b',
                 boxShadow:
@@ -213,7 +213,7 @@ function DashboardView() {
               }}
             />
             <span
-              className={`font-display text-[17px] sm:text-[21px] font-bold tracking-[0.06em] ${
+              className={`font-display text-[13px] sm:text-[21px] font-bold tracking-[0.06em] ${
                 snapshot?.running !== false
                   ? 'text-[#00ff88] glow-text-green'
                   : 'text-[#ffbe55]'
@@ -270,24 +270,24 @@ function DashboardView() {
             </section>
           </div>
 
-          {/* RIGHT COLUMN: 3 Stacked KPI Cards + Large Glowing Shield Emblem */}
-          <div className="flex flex-col gap-4 min-h-0">
+          {/* RIGHT COLUMN: 3 KPI Cards (compact 3-col on mobile, stacked on desktop) + Glowing Shield Emblem */}
+          <div className="grid grid-cols-3 lg:flex lg:flex-col gap-2.5 sm:gap-4 min-h-0">
             {/* 1. Events Card */}
             <button
               type="button"
               onClick={() => openInspector('events')}
-              className="hud-panel-blue flex items-center gap-5 px-6 py-4 min-h-[112px] flex-1 max-h-[145px] text-left cursor-pointer hover:brightness-110 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00d9ff]"
+              className="hud-panel-blue flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-5 px-3 sm:px-6 py-3 sm:py-4 min-h-[88px] sm:min-h-[112px] flex-1 lg:max-h-[145px] text-left cursor-pointer hover:brightness-110 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00d9ff]"
             >
-              <EventsBarsIcon className="w-16 h-14 shrink-0" />
+              <EventsBarsIcon className="w-8 h-7 sm:w-16 sm:h-14 shrink-0" />
               <div className="flex-1 min-w-0">
-                <div className="text-[19px] font-medium text-[#d4ecff] leading-tight">
+                <div className="text-[13px] sm:text-[19px] font-medium text-[#d4ecff] leading-tight">
                   Events
                 </div>
-                <div className="mt-1 flex items-baseline gap-3.5 flex-wrap">
-                  <span className="font-display text-[42px] xl:text-[48px] font-bold text-white leading-none tabular-nums">
+                <div className="mt-1 flex items-baseline gap-1.5 sm:gap-3.5 flex-wrap">
+                  <span className="font-display text-[24px] sm:text-[42px] xl:text-[48px] font-bold text-white leading-none tabular-nums">
                     {snapshot ? formatCompactCount(snapshot.metrics.totalEvents) : '0'}
                   </span>
-                  <span className="font-display text-[20px] font-semibold text-[#1cff8a] tabular-nums whitespace-nowrap">
+                  <span className="font-display text-[12px] sm:text-[20px] font-semibold text-[#1cff8a] tabular-nums whitespace-nowrap">
                     ↑ {snapshot?.metrics.eventsTrendPct ?? 0}%
                   </span>
                 </div>
@@ -298,18 +298,18 @@ function DashboardView() {
             <button
               type="button"
               onClick={() => openInspector('controls')}
-              className="hud-panel-red flex items-center gap-5 px-6 py-4 min-h-[112px] flex-1 max-h-[145px] text-left cursor-pointer hover:brightness-110 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b5c]"
+              className="hud-panel-red flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-5 px-3 sm:px-6 py-3 sm:py-4 min-h-[88px] sm:min-h-[112px] flex-1 lg:max-h-[145px] text-left cursor-pointer hover:brightness-110 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b5c]"
             >
-              <ThreatsTriangleIcon className="w-16 h-14 shrink-0" />
+              <ThreatsTriangleIcon className="w-8 h-7 sm:w-16 sm:h-14 shrink-0" />
               <div className="flex-1 min-w-0">
-                <div className="text-[19px] font-medium text-[#ffd8df] leading-tight">
+                <div className="text-[13px] sm:text-[19px] font-medium text-[#ffd8df] leading-tight">
                   Threats
                 </div>
-                <div className="mt-1 flex items-baseline gap-3.5 flex-wrap">
-                  <span className="font-display text-[42px] xl:text-[48px] font-bold text-white leading-none tabular-nums">
+                <div className="mt-1 flex items-baseline gap-1.5 sm:gap-3.5 flex-wrap">
+                  <span className="font-display text-[24px] sm:text-[42px] xl:text-[48px] font-bold text-white leading-none tabular-nums">
                     {snapshot ? snapshot.metrics.totalThreats : 0}
                   </span>
-                  <span className="font-display text-[20px] font-semibold text-[#ff5872] tabular-nums whitespace-nowrap">
+                  <span className="font-display text-[12px] sm:text-[20px] font-semibold text-[#ff5872] tabular-nums whitespace-nowrap">
                     ↑ {snapshot?.metrics.threatsTrendPct ?? 0}%
                   </span>
                 </div>
@@ -320,18 +320,18 @@ function DashboardView() {
             <button
               type="button"
               onClick={() => openInspector('blocked')}
-              className="hud-panel-green flex items-center gap-5 px-6 py-4 min-h-[112px] flex-1 max-h-[145px] text-left cursor-pointer hover:brightness-110 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00ff88]"
+              className="hud-panel-green flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-5 px-3 sm:px-6 py-3 sm:py-4 min-h-[88px] sm:min-h-[112px] flex-1 lg:max-h-[145px] text-left cursor-pointer hover:brightness-110 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00ff88]"
             >
-              <BlockedShieldIcon className="w-15 h-15 shrink-0" />
+              <BlockedShieldIcon className="w-8 h-8 sm:w-15 sm:h-15 shrink-0" />
               <div className="flex-1 min-w-0">
-                <div className="text-[19px] font-medium text-[#cbffe8] leading-tight">
+                <div className="text-[13px] sm:text-[19px] font-medium text-[#cbffe8] leading-tight">
                   Blocked
                 </div>
-                <div className="mt-1 flex items-baseline gap-3.5 flex-wrap">
-                  <span className="font-display text-[42px] xl:text-[48px] font-bold text-white leading-none tabular-nums">
+                <div className="mt-1 flex items-baseline gap-1.5 sm:gap-3.5 flex-wrap">
+                  <span className="font-display text-[24px] sm:text-[42px] xl:text-[48px] font-bold text-white leading-none tabular-nums">
                     {snapshot ? snapshot.metrics.totalBlocked : 0}
                   </span>
-                  <span className="font-display text-[20px] font-semibold text-[#1cff8a] tabular-nums whitespace-nowrap">
+                  <span className="font-display text-[12px] sm:text-[20px] font-semibold text-[#1cff8a] tabular-nums whitespace-nowrap">
                     ↑ {snapshot?.metrics.blockedTrendPct ?? 0}%
                   </span>
                 </div>
@@ -339,7 +339,7 @@ function DashboardView() {
             </button>
 
             {/* Large Glowing Cyan Shield Emblem (bottom-right) */}
-            <div className="flex-1 min-h-[190px] flex flex-col items-center justify-center pt-1 gap-1.5">
+            <div className="col-span-3 lg:flex-1 min-h-[140px] sm:min-h-[190px] flex flex-col items-center justify-center pt-1 gap-1.5">
               <CyberShieldEmblem
                 active={snapshot?.running !== false}
                 onClick={() => openInspector('controls')}
