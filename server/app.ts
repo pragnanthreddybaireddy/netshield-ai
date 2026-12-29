@@ -19,9 +19,10 @@ export function createApp(): express.Express {
   const app = express();
 
   app.use(express.json());
-  app.use('/api', async (_req, _res, next) => {
+  app.use('/api', async (req, _res, next) => {
     try {
-      await agentEngine.ensureHydrated();
+      const shouldRefresh = Boolean(process.env.VERCEL) && req.method === 'GET';
+      await agentEngine.ensureHydrated(shouldRefresh);
     } catch {
       // Continue with local state if MongoDB is temporarily unreachable
     }
@@ -147,16 +148,19 @@ export function createApp(): express.Express {
     res.json(agentEngine.stop());
   });
 
-  app.post('/api/agent/reset', (_req, res) => {
+  app.post('/api/agent/reset', async (_req, res) => {
     loginFailures.clear();
-    res.json(agentEngine.reset());
+    const snapshot = agentEngine.reset();
+    await agentEngine.flushMongo();
+    res.json(snapshot);
   });
 
-  app.post('/api/agent/inject', (req, res) => {
+  app.post('/api/agent/inject', async (req, res) => {
     const raw = req.body?.scenario;
     const valid: ScenarioType[] = ['brute_force', 'data_transfer', 'normal'];
     const scenario: ScenarioType = valid.includes(raw) ? raw : 'brute_force';
     const event = agentEngine.runAutonomousCycle(scenario);
+    await agentEngine.flushMongo();
     res.json({
       event,
       snapshot: agentEngine.getSnapshot(),
@@ -811,7 +815,7 @@ export function createApp(): express.Express {
     });
   });
 
-  app.delete('/api/blocked/:ip', (req, res) => {
+  app.delete('/api/blocked/:ip', async (req, res) => {
     const ipOrKey = decodeURIComponent(req.params.ip);
     // Clear matching login failure counts when an admin unblocks the IP/account
     for (const key of Array.from(loginFailures.keys())) {
@@ -819,7 +823,9 @@ export function createApp(): express.Express {
         loginFailures.delete(key);
       }
     }
-    res.json(agentEngine.unblockIp(ipOrKey));
+    const snapshot = agentEngine.unblockIp(ipOrKey);
+    await agentEngine.flushMongo();
+    res.json(snapshot);
   });
 
   app.get('/api/export', (req, res) => {

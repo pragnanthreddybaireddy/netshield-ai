@@ -538,6 +538,7 @@ class NetShieldAgentEngine {
   private hydratePromise: Promise<void> | null = null;
   private mongoSyncQueue: Promise<void> = Promise.resolve();
   private mongoHydrated = false;
+  private lastMongoSyncAt = 0;
 
   constructor() {
     this.state = this.loadState();
@@ -545,11 +546,14 @@ class NetShieldAgentEngine {
     void this.ensureHydrated();
   }
 
-  public async ensureHydrated(): Promise<void> {
-    if (!isMongoConfigured() || this.mongoHydrated) return;
+  public async ensureHydrated(forceRefresh = false): Promise<void> {
+    if (!isMongoConfigured()) return;
+    if (this.mongoHydrated && !forceRefresh) return;
+    if (forceRefresh && Date.now() - this.lastMongoSyncAt < 800) return;
     if (!this.hydratePromise) {
       this.hydratePromise = (async () => {
         try {
+          await this.mongoSyncQueue;
           const db = await getMongoDb();
           if (!db) return;
 
@@ -608,8 +612,10 @@ class NetShieldAgentEngine {
           }
 
           this.mongoHydrated = true;
+          this.lastMongoSyncAt = Date.now();
         } catch (err) {
           console.error('Failed to hydrate NetShield state from MongoDB:', err);
+        } finally {
           this.hydratePromise = null;
         }
       })();
