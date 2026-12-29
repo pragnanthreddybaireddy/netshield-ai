@@ -1,8 +1,9 @@
 import crypto from 'crypto';
 import fs from 'fs';
-import { MongoClient, type Collection } from 'mongodb';
+import { type Collection } from 'mongodb';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
+import { getMongoDb, isMongoConfigured } from './mongoClient.ts';
 
 export interface RegisteredUser {
   id: string;
@@ -88,38 +89,29 @@ function docToSafeUser(doc: MongoUserDoc): SafeRegisteredUser {
   };
 }
 
-const globalForMongo = globalThis as typeof globalThis & {
-  __netshieldMongoPromise?: Promise<Collection<MongoUserDoc>>;
+const globalForUserIndexes = globalThis as typeof globalThis & {
+  __netshieldUserIndexesReady?: boolean;
 };
 
 class BankingUserStore {
   private sqliteDb: DatabaseSync | null = null;
 
   private getMongoUri(): string | undefined {
-    const uri = process.env.MONGODB_URI?.trim();
-    return uri ? uri : undefined;
+    return isMongoConfigured() ? process.env.MONGODB_URI?.trim() : undefined;
   }
 
   private async getMongoCollection(): Promise<Collection<MongoUserDoc>> {
-    if (!globalForMongo.__netshieldMongoPromise) {
-      const uri = this.getMongoUri();
-      if (!uri) {
-        throw new Error('MONGODB_URI is not configured');
-      }
-      const dbName = process.env.MONGODB_DB_NAME?.trim() || 'netshield_ai';
-      globalForMongo.__netshieldMongoPromise = (async () => {
-        const client = new MongoClient(uri);
-        await client.connect();
-        const collection = client.db(dbName).collection<MongoUserDoc>('users');
-        await collection.createIndex({ username: 1 }, { unique: true });
-        await collection.createIndex({ email: 1 }, { unique: true });
-        return collection;
-      })().catch((err) => {
-        globalForMongo.__netshieldMongoPromise = undefined;
-        throw err;
-      });
+    const db = await getMongoDb();
+    if (!db) {
+      throw new Error('MONGODB_URI is not configured');
     }
-    return globalForMongo.__netshieldMongoPromise;
+    const collection = db.collection<MongoUserDoc>('users');
+    if (!globalForUserIndexes.__netshieldUserIndexesReady) {
+      await collection.createIndex({ username: 1 }, { unique: true });
+      await collection.createIndex({ email: 1 }, { unique: true });
+      globalForUserIndexes.__netshieldUserIndexesReady = true;
+    }
+    return collection;
   }
 
   private getSqliteDb(): DatabaseSync {

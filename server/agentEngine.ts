@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { getMongoDb, isMongoConfigured } from './mongoClient.ts';
 import type {
   AgentCycleStage,
   AgentSnapshot,
@@ -524,10 +525,175 @@ class NetShieldAgentEngine {
   private cycleProgress = 32;
   private timer: NodeJS.Timeout | null = null;
   private saveCounter = 0;
+  private hydratePromise: Promise<void> | null = null;
+  private mongoSyncQueue: Promise<void> = Promise.resolve();
+  private mongoHydrated = false;
 
   constructor() {
     this.state = this.loadState();
     this.startLoop();
+    void this.ensureHydrated();
+  }
+
+  public async ensureHydrated(): Promise<void> {
+    if (!isMongoConfigured() || this.mongoHydrated) return;
+    if (!this.hydratePromise) {
+      this.hydratePromise = (async () => {
+        try {
+          const db = await getMongoDb();
+          if (!db) return;
+
+          const metricsCol = db.collection<
+            Partial<PersistedState> & { _id: string; updatedAt?: string }
+          >('telemetry_metrics');
+          const eventsCol = db.collection<NetworkEvent>('events');
+          const blockedCol = db.collection<BlockedIpRecord & { _key?: string }>('blocked_ips');
+          const logsCol = db.collection<ConsoleLogEntry>('console_logs');
+
+          await Promise.all([
+            eventsCol.createIndex({ id: 1 }, { unique: true }),
+            eventsCol.createIndex({ timestamp: -1 }),
+            blockedCol.createIndex({ _key: 1 }, { unique: true }),
+            logsCol.createIndex({ id: 1 }, { unique: true }),
+          ]);
+
+          const metrics = await metricsCol.findOne({ _id: 'global' });
+          if (metrics && typeof metrics.totalEvents === 'number') {
+            const [recentEvents, blockedDocs, consoleLogs] = await Promise.all([
+              eventsCol
+                .find({}, { projection: { _id: 0 } })
+                .sort({ timestamp: -1 })
+                .limit(100)
+                .toArray(),
+              blockedCol.find({}, { projection: { _id: 0, _key: 0 } }).toArray(),
+              logsCol
+                .find({}, { projection: { _id: 0 } })
+                .sort({ timestamp: -1 })
+                .limit(100)
+                .toArray(),
+            ]);
+
+            this.state = {
+              ...buildInitialState(),
+              running: metrics.running ?? true,
+              totalEvents: metrics.totalEvents ?? 0,
+              baselineEvents: metrics.baselineEvents ?? 0,
+              totalThreats: metrics.totalThreats ?? 0,
+              baselineThreats: metrics.baselineThreats ?? 0,
+              totalBlocked: metrics.totalBlocked ?? blockedDocs.length,
+              baselineBlocked: metrics.baselineBlocked ?? 0,
+              totalSuspicious: metrics.totalSuspicious ?? 0,
+              totalNormal: metrics.totalNormal ?? 0,
+              totalCyclesCompleted: metrics.totalCyclesCompleted ?? 0,
+              activeArcs: Array.isArray(metrics.activeArcs) ? metrics.activeArcs : [],
+              hotspots: Array.isArray(metrics.hotspots) ? metrics.hotspots : [],
+              lastUserLocations: metrics.lastUserLocations ?? {},
+              recentEvents,
+              blockedIps: blockedDocs,
+              consoleLogs: consoleLogs.length > 0 ? consoleLogs : buildInitialState().consoleLogs,
+            };
+          } else {
+            // Seed MongoDB with initial telemetry state on first run
+            await this.persistStateToMongo(this.state);
+          }
+
+          this.mongoHydrated = true;
+        } catch (err) {
+          console.error('Failed to hydrate NetShield state from MongoDB:', err);
+          this.hydratePromise = null;
+        }
+      })();
+    }
+    return this.hydratePromise;
+  }
+
+  private async persistStateToMongo(snapshot: PersistedState, isReset = false): Promise<void> {
+    const db = await getMongoDb();
+    if (!db) return;
+
+    const metricsCol = db.collection<
+      Record<string, unknown> & { _id: string }
+    >('telemetry_metrics');
+    const eventsCol = db.collection<NetworkEvent>('events');
+    const blockedCol = db.collection<BlockedIpRecord & { _key: string }>('blocked_ips');
+    const logsCol = db.collection<ConsoleLogEntry>('console_logs');
+
+    if (isReset) {
+      await Promise.all([
+        eventsCol.deleteMany({}),
+        blockedCol.deleteMany({}),
+        logsCol.deleteMany({}),
+      ]);
+    }
+
+    await metricsCol.updateOne(
+      { _id: 'global' },
+      {
+        $set: {
+          running: snapshot.running,
+          totalEvents: snapshot.totalEvents,
+          baselineEvents: snapshot.baselineEvents,
+          totalThreats: snapshot.totalThreats,
+          baselineThreats: snapshot.baselineThreats,
+          totalBlocked: snapshot.totalBlocked,
+          baselineBlocked: snapshot.baselineBlocked,
+          totalSuspicious: snapshot.totalSuspicious,
+          totalNormal: snapshot.totalNormal,
+          totalCyclesCompleted: snapshot.totalCyclesCompleted,
+          activeArcs: snapshot.activeArcs,
+          hotspots: snapshot.hotspots,
+          lastUserLocations: snapshot.lastUserLocations,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+      { upsert: true }
+    );
+
+    if (snapshot.recentEvents.length > 0) {
+      await eventsCol.bulkWrite(
+        snapshot.recentEvents.map((ev) => ({
+          updateOne: {
+            filter: { id: ev.id },
+            update: { $set: ev },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
+      );
+    }
+
+    const activeKeys = snapshot.blockedIps.map((b) => b.blockKey || b.ip);
+    if (activeKeys.length > 0) {
+      await blockedCol.deleteMany({ _key: { $nin: activeKeys } });
+      await blockedCol.bulkWrite(
+        snapshot.blockedIps.map((b) => {
+          const _key = b.blockKey || b.ip;
+          return {
+            updateOne: {
+              filter: { _key },
+              update: { $set: { ...b, _key } },
+              upsert: true,
+            },
+          };
+        }),
+        { ordered: false }
+      );
+    } else {
+      await blockedCol.deleteMany({});
+    }
+
+    if (snapshot.consoleLogs.length > 0) {
+      await logsCol.bulkWrite(
+        snapshot.consoleLogs.map((log) => ({
+          updateOne: {
+            filter: { id: log.id },
+            update: { $set: log },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
+      );
+    }
   }
 
   private loadState(): PersistedState {
@@ -548,7 +714,11 @@ class NetShieldAgentEngine {
     return buildInitialState();
   }
 
-  private saveState(): void {
+  public async flushMongo(): Promise<void> {
+    await this.mongoSyncQueue;
+  }
+
+  private saveState(isReset = false): void {
     try {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -556,6 +726,15 @@ class NetShieldAgentEngine {
       fs.writeFileSync(DB_PATH, JSON.stringify(this.state, null, 2), 'utf-8');
     } catch {
       // Ignore write failures in read-only environments
+    }
+
+    if (isMongoConfigured()) {
+      const snapshot: PersistedState = JSON.parse(JSON.stringify(this.state)) as PersistedState;
+      this.mongoSyncQueue = this.mongoSyncQueue
+        .then(() => this.persistStateToMongo(snapshot, isReset))
+        .catch((err) => {
+          console.error('Failed to sync NetShield state to MongoDB:', err);
+        });
     }
   }
 
@@ -589,7 +768,7 @@ class NetShieldAgentEngine {
     this.state = buildInitialState();
     this.cycleStage = 'Monitor';
     this.cycleProgress = 32;
-    this.saveState();
+    this.saveState(true);
     return this.getSnapshot();
   }
 

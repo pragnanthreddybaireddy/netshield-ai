@@ -19,6 +19,14 @@ export function createApp(): express.Express {
   const app = express();
 
   app.use(express.json());
+  app.use('/api', async (_req, _res, next) => {
+    try {
+      await agentEngine.ensureHydrated();
+    } catch {
+      // Continue with local state if MongoDB is temporarily unreachable
+    }
+    next();
+  });
 
   // --- Banking Portal definitions (staff/admin credentials loaded from .env, never registered by users) ---
   // Customer Banking ('net-banking') authenticates exclusively against registered users in SQLite userStore.
