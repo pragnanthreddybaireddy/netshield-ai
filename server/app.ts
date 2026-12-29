@@ -65,6 +65,8 @@ export function createApp(): express.Express {
       USER_ASSIGNED_PORTAL[portal.username.toLowerCase()] = portalId;
     }
   }
+  const bankAdminName = BANK_PORTALS['bank-admin'].username || 'pragnanth';
+  const bankStaffName = BANK_PORTALS['staff-teller'].username || 'arryan';
 
   // Single-use expiring CAPTCHA challenges for password reset (never expose answers to client)
   const captchaChallenges = new Map<string, { answer: number; expiresAt: number }>();
@@ -252,7 +254,7 @@ export function createApp(): express.Express {
       res.status(403).json({
         registered: false,
         blocked: true,
-        message: 'Registration blocked by NetShield AI (R6: Declined Registration Policy). Unblock in NetShield AI → Blocked IPs.',
+        message: `Registration blocked by NetShield AI (R6: Declined Registration Policy). Please send an unblock request to Bank Admin (${bankAdminName}).`,
       });
       return;
     }
@@ -279,8 +281,8 @@ export function createApp(): express.Express {
       user: result.user,
       message:
         requestedRole === 'Bank Staff'
-          ? 'Staff join request submitted! Bank Admin must verify your account before you can sign in.'
-          : 'Account created! Bank Staff must verify your account before you can sign in.',
+          ? `Staff join request submitted! Please ask Bank Admin (${bankAdminName}) to verify your account before you can sign in.`
+          : `Account created! Please ask Bank Staff (${bankStaffName}) to verify your registration before you can sign in.`,
     });
   });
 
@@ -401,7 +403,7 @@ export function createApp(): express.Express {
         sourceIp,
         sourceGeoId,
         locationLabel: `${result.event.sourceGeo.city}, ${result.event.sourceGeo.country}`,
-        message: 'Access blocked by ShieldX. Open NetShield AI → Blocked IPs to unblock.',
+        message: `Access blocked by ShieldX. Please send an unblock request to Bank Admin (${bankAdminName}).`,
       });
       return;
     }
@@ -446,7 +448,7 @@ export function createApp(): express.Express {
         sourceIp,
         sourceGeoId,
         locationLabel: `${result.event.sourceGeo.city}, ${result.event.sourceGeo.country}`,
-        message: `Unauthorized access: ${rawUsername} does not have permission for ${resourcePath}. Blocked by ShieldX.`,
+        message: `Unauthorized access: ${rawUsername} does not have permission for ${resourcePath}. Blocked by ShieldX — please send an unblock request to Bank Admin (${bankAdminName}).`,
       });
       return;
     }
@@ -460,7 +462,7 @@ export function createApp(): express.Express {
     if (portalId === 'net-banking') {
       const auth = await userStore.verifyLogin(normUsername, password, 'Customer Banking');
       if (auth.pendingVerification) {
-        pendingVerificationMessage = 'Your account is pending verification by Bank Staff. Please wait for approval.';
+        pendingVerificationMessage = `Your registration is pending verification. Please ask Bank Staff (${bankStaffName}) to verify your account.`;
       } else {
         isValid = auth.ok;
         if (auth.user) {
@@ -478,7 +480,7 @@ export function createApp(): express.Express {
       } else {
         const auth = await userStore.verifyLogin(normUsername, password, 'Bank Staff');
         if (auth.pendingVerification) {
-          pendingVerificationMessage = 'Your Bank Staff account is pending verification by Bank Admin.';
+          pendingVerificationMessage = `Your Bank Staff account is pending verification. Please ask Bank Admin (${bankAdminName}) to verify your account.`;
         } else {
           isValid = auth.ok;
           if (auth.user) {
@@ -543,7 +545,7 @@ export function createApp(): express.Express {
           previousLocation: travel.prevLocation,
           travelDistanceKm: travel.distanceKm,
           message: travel.critical
-            ? `Impossible travel detected: ${travel.prevLocation} → ${newCity} (${travel.distanceKm} km). Blocked by NetShield AI.`
+            ? `Impossible travel detected: ${travel.prevLocation} → ${newCity} (${travel.distanceKm} km). Blocked by NetShield AI — please send an unblock request to Bank Admin (${bankAdminName}).`
             : `Unusual login location: ${travel.prevLocation} → ${newCity} (${travel.distanceKm} km). Cooldown applied.`,
         });
         return;
@@ -605,7 +607,7 @@ export function createApp(): express.Express {
       sourceGeoId,
       locationLabel: `${result.event.sourceGeo.city}, ${result.event.sourceGeo.country}`,
       message: result.blocked
-        ? 'Repeated failed logins detected. Account/IP blocked by ShieldX.'
+        ? `Repeated failed logins detected. Account/IP blocked by ShieldX — please send an unblock request to Bank Admin (${bankAdminName}).`
         : portalId === 'net-banking' && !(await userStore.isRegisteredUsername(normUsername))
           ? `Unregistered or invalid credentials (attempt ${failedLogins}). Please register first.`
           : undefined,

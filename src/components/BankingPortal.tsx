@@ -283,7 +283,7 @@ export const BankingPortal: React.FC = () => {
                   : 'Account / IP Blocked',
           message:
             data.message ??
-            'Blocked by ShieldX. Open NetShield AI → Blocked IPs to unblock.',
+            'Blocked by ShieldX. Please send an unblock request to Bank Admin (pragnanth).',
           decision: data.decision,
           attempts: data.failedLogins,
           clientIp: data.sourceIp,
@@ -319,7 +319,7 @@ export const BankingPortal: React.FC = () => {
           title: 'Account Pending Verification',
           message:
             data.message ??
-            'Your account is waiting for verification before you can sign in.',
+            'Your registration is waiting for verification. Please ask Bank Staff (arryan) to verify your account.',
           clientIp: data.sourceIp,
           locationLabel: locLabel,
         });
@@ -508,7 +508,7 @@ export const BankingPortal: React.FC = () => {
       setFeedback({
         type: 'blocked',
         title: 'Transfer Blocked by ShieldX',
-        message: `Unusual off-hours export (${data.dataTransferMB} MB) from ${locLabel} was flagged and blocked. Check NetShield AI → Blocked IPs.`,
+        message: `Unusual off-hours export (${data.dataTransferMB} MB) from ${locLabel} was flagged and blocked. Please send an unblock request to Bank Admin (pragnanth).`,
         decision: data.decision,
         clientIp: data.sourceIp,
         locationLabel: locLabel,
