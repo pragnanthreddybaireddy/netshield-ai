@@ -1,0 +1,20 @@
+{
+  "exportedAt": "2026-12-23T14:37:19.628322Z",
+  "databaseFile": "netshield.db",
+  "metrics": {
+    "totalEvents": 0,
+    "baselineEvents": 0,
+    "totalThreats": 0,
+    "baselineThreats": 0,
+    "totalBlocked": 0,
+    "baselineBlocked": 0,
+    "totalSuspicious": 0,
+    "totalNormal": 0,
+    "eventsTrendPct": 0,
+    "threatsTrendPct": 0,
+    "blockedTrendPct": 0
+  },
+  "blockedIps": [],
+  "events": [],
+  "consoleLogs": []
+}

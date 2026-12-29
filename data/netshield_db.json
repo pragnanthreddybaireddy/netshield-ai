@@ -1,0 +1,27 @@
+{
+  "running": true,
+  "totalEvents": 0,
+  "baselineEvents": 0,
+  "totalThreats": 0,
+  "baselineThreats": 0,
+  "totalBlocked": 0,
+  "baselineBlocked": 0,
+  "totalSuspicious": 0,
+  "totalNormal": 0,
+  "totalCyclesCompleted": 0,
+  "consoleLogs": [
+    {
+      "id": "log-init-1",
+      "timestamp": "2026-12-23T15:45:09.449Z",
+      "timeShort": "15:45",
+      "stage": "Monitor",
+      "message": "Monitoring network...",
+      "tone": "green"
+    }
+  ],
+  "recentEvents": [],
+  "blockedIps": [],
+  "activeArcs": [],
+  "hotspots": [],
+  "lastUserLocations": {}
+}
