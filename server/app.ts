@@ -212,7 +212,7 @@ export function createApp(): express.Express {
     });
   });
 
-  app.post('/api/portal/register', (req, res) => {
+  app.post('/api/portal/register', async (req, res) => {
     const username = String(req.body?.username || '');
     const email = String(req.body?.email || '');
     const password = String(req.body?.password || '');
@@ -225,7 +225,7 @@ export function createApp(): express.Express {
       return;
     }
 
-    const result = userStore.register({ username, email, password });
+    const result = await userStore.register({ username, email, password });
     if (!result.ok) {
       res.status(result.status).json({
         registered: false,
@@ -241,7 +241,7 @@ export function createApp(): express.Express {
     });
   });
 
-  app.post('/api/portal/forgot-password', (req, res) => {
+  app.post('/api/portal/forgot-password', async (req, res) => {
     pruneExpiredCaptchas();
     const username = String(req.body?.username || '').trim();
     const email = String(req.body?.email || '').trim();
@@ -286,7 +286,7 @@ export function createApp(): express.Express {
       return;
     }
 
-    const result = userStore.resetPassword({ username, email, newPassword });
+    const result = await userStore.resetPassword({ username, email, newPassword });
     if (!result.ok) {
       res.status(result.status).json({
         reset: false,
@@ -310,7 +310,7 @@ export function createApp(): express.Express {
   });
 
   // --- Apex Trust Banking Portal: Real Login Handler Connected to NetShield AI ---
-  app.post('/api/portal/login', (req, res) => {
+  app.post('/api/portal/login', async (req, res) => {
     const portalId = String(req.body?.portalId || 'net-banking');
     const portal = BANK_PORTALS[portalId] ?? BANK_PORTALS['net-banking'];
     const rawUsername = String(req.body?.username || '').trim();
@@ -364,7 +364,7 @@ export function createApp(): express.Express {
     }
 
     // 2. Enforce strict portal isolation: each username accesses only its respective portal
-    const assignedPortal = userStore.isRegisteredUsername(normUsername)
+    const assignedPortal = (await userStore.isRegisteredUsername(normUsername))
       ? 'net-banking'
       : USER_ASSIGNED_PORTAL[normUsername];
     if (assignedPortal !== undefined && assignedPortal !== portalId) {
@@ -409,7 +409,7 @@ export function createApp(): express.Express {
     let isValid = false;
     let displayUsername = rawUsername;
     if (portalId === 'net-banking') {
-      const auth = userStore.verifyLogin(normUsername, password);
+      const auth = await userStore.verifyLogin(normUsername, password);
       isValid = auth.ok;
       if (auth.user) {
         displayUsername = auth.user.displayUsername;
@@ -520,7 +520,7 @@ export function createApp(): express.Express {
       locationLabel: `${result.event.sourceGeo.city}, ${result.event.sourceGeo.country}`,
       message: result.blocked
         ? 'Repeated failed logins detected. Account/IP blocked by ShieldX.'
-        : portalId === 'net-banking' && !userStore.isRegisteredUsername(normUsername)
+        : portalId === 'net-banking' && !(await userStore.isRegisteredUsername(normUsername))
           ? `Unregistered or invalid credentials (attempt ${failedLogins}). Please register first.`
           : undefined,
     });

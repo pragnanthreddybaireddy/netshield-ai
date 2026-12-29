@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import { MongoClient, type Collection } from 'mongodb';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 
@@ -27,6 +28,18 @@ interface UserRow {
   role: 'Customer Banking';
   created_at: string;
   updated_at: string;
+}
+
+interface MongoUserDoc {
+  id: string;
+  username: string;
+  displayUsername: string;
+  email: string;
+  passwordSalt: string;
+  passwordHash: string;
+  role: 'Customer Banking';
+  createdAt: string;
+  updatedAt: string;
 }
 
 const DATA_DIR = process.env.VERCEL
@@ -63,15 +76,59 @@ function rowToSafeUser(row: UserRow): SafeRegisteredUser {
   };
 }
 
-class BankingUserStore {
-  private db: DatabaseSync;
+function docToSafeUser(doc: MongoUserDoc): SafeRegisteredUser {
+  return {
+    id: doc.id,
+    username: doc.username,
+    displayUsername: doc.displayUsername,
+    email: doc.email,
+    role: doc.role,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
 
-  constructor() {
+const globalForMongo = globalThis as typeof globalThis & {
+  __netshieldMongoPromise?: Promise<Collection<MongoUserDoc>>;
+};
+
+class BankingUserStore {
+  private sqliteDb: DatabaseSync | null = null;
+
+  private getMongoUri(): string | undefined {
+    const uri = process.env.MONGODB_URI?.trim();
+    return uri ? uri : undefined;
+  }
+
+  private async getMongoCollection(): Promise<Collection<MongoUserDoc>> {
+    if (!globalForMongo.__netshieldMongoPromise) {
+      const uri = this.getMongoUri();
+      if (!uri) {
+        throw new Error('MONGODB_URI is not configured');
+      }
+      const dbName = process.env.MONGODB_DB_NAME?.trim() || 'netshield_ai';
+      globalForMongo.__netshieldMongoPromise = (async () => {
+        const client = new MongoClient(uri);
+        await client.connect();
+        const collection = client.db(dbName).collection<MongoUserDoc>('users');
+        await collection.createIndex({ username: 1 }, { unique: true });
+        await collection.createIndex({ email: 1 }, { unique: true });
+        return collection;
+      })().catch((err) => {
+        globalForMongo.__netshieldMongoPromise = undefined;
+        throw err;
+      });
+    }
+    return globalForMongo.__netshieldMongoPromise;
+  }
+
+  private getSqliteDb(): DatabaseSync {
+    if (this.sqliteDb) return this.sqliteDb;
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    this.db = new DatabaseSync(SQLITE_DB_PATH);
-    this.db.exec(`
+    const db = new DatabaseSync(SQLITE_DB_PATH);
+    db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
@@ -87,17 +144,19 @@ class BankingUserStore {
       CREATE INDEX IF NOT EXISTS idx_users_username ON users (username);
       CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
     `);
-    this.migrateLegacyJsonIfNeeded();
+    this.migrateLegacyJsonIfNeeded(db);
+    this.sqliteDb = db;
+    return db;
   }
 
-  private migrateLegacyJsonIfNeeded(): void {
+  private migrateLegacyJsonIfNeeded(db: DatabaseSync): void {
     try {
       if (!fs.existsSync(LEGACY_USERS_DB_PATH)) return;
       const raw = fs.readFileSync(LEGACY_USERS_DB_PATH, 'utf-8');
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed) || parsed.length === 0) return;
 
-      const insert = this.db.prepare(`
+      const insert = db.prepare(`
         INSERT OR IGNORE INTO users (
           id, username, display_username, email,
           password_salt, password_hash, role, created_at, updated_at
@@ -132,20 +191,31 @@ class BankingUserStore {
     }
   }
 
-  public isRegisteredUsername(identifier: string): boolean {
+  public async isRegisteredUsername(identifier: string): Promise<boolean> {
     const norm = identifier.trim().toLowerCase();
     if (!norm) return false;
-    const row = this.db
+
+    if (this.getMongoUri()) {
+      const col = await this.getMongoCollection();
+      const doc = await col.findOne(
+        { $or: [{ username: norm }, { email: norm }] },
+        { projection: { _id: 1 } }
+      );
+      return Boolean(doc);
+    }
+
+    const db = this.getSqliteDb();
+    const row = db
       .prepare('SELECT 1 FROM users WHERE username = ? OR email = ? LIMIT 1')
       .get(norm, norm);
     return Boolean(row);
   }
 
-  public register(input: {
+  public async register(input: {
     username: string;
     email: string;
     password: string;
-  }): { ok: true; user: SafeRegisteredUser } | { ok: false; status: number; message: string } {
+  }): Promise<{ ok: true; user: SafeRegisteredUser } | { ok: false; status: number; message: string }> {
     const rawUsername = input.username.trim();
     const normUsername = rawUsername.toLowerCase();
     const normEmail = input.email.trim().toLowerCase();
@@ -173,7 +243,56 @@ class BankingUserStore {
       };
     }
 
-    const existingUsername = this.db
+    const { salt, hash } = hashPassword(password);
+    const now = new Date().toISOString();
+    const id = `usr-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+
+    if (this.getMongoUri()) {
+      const col = await this.getMongoCollection();
+      const existingUsername = await col.findOne(
+        { username: normUsername },
+        { projection: { _id: 1 } }
+      );
+      if (existingUsername) {
+        return {
+          ok: false,
+          status: 409,
+          message: 'That username is already registered. Please sign in or choose another.',
+        };
+      }
+      const existingEmail = await col.findOne(
+        { email: normEmail },
+        { projection: { _id: 1 } }
+      );
+      if (existingEmail) {
+        return {
+          ok: false,
+          status: 409,
+          message: 'An account with that email is already registered.',
+        };
+      }
+
+      const doc: MongoUserDoc = {
+        id,
+        username: normUsername,
+        displayUsername: rawUsername,
+        email: normEmail,
+        passwordSalt: salt,
+        passwordHash: hash,
+        role: 'Customer Banking',
+        createdAt: now,
+        updatedAt: now,
+      };
+      await col.insertOne(doc);
+
+      return {
+        ok: true,
+        user: docToSafeUser(doc),
+      };
+    }
+
+    const db = this.getSqliteDb();
+    const existingUsername = db
       .prepare('SELECT 1 FROM users WHERE username = ? LIMIT 1')
       .get(normUsername);
     if (existingUsername) {
@@ -184,7 +303,7 @@ class BankingUserStore {
       };
     }
 
-    const existingEmail = this.db
+    const existingEmail = db
       .prepare('SELECT 1 FROM users WHERE email = ? LIMIT 1')
       .get(normEmail);
     if (existingEmail) {
@@ -195,18 +314,12 @@ class BankingUserStore {
       };
     }
 
-    const { salt, hash } = hashPassword(password);
-    const now = new Date().toISOString();
-    const id = `usr-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-
-    this.db
-      .prepare(`
-        INSERT INTO users (
-          id, username, display_username, email,
-          password_salt, password_hash, role, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `)
-      .run(id, normUsername, rawUsername, normEmail, salt, hash, 'Customer Banking', now, now);
+    db.prepare(`
+      INSERT INTO users (
+        id, username, display_username, email,
+        password_salt, password_hash, role, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, normUsername, rawUsername, normEmail, salt, hash, 'Customer Banking', now, now);
 
     return {
       ok: true,
@@ -222,16 +335,30 @@ class BankingUserStore {
     };
   }
 
-  public verifyLogin(identifier: string, password: string): {
+  public async verifyLogin(identifier: string, password: string): Promise<{
     ok: boolean;
     user?: SafeRegisteredUser;
-  } {
+  }> {
     const norm = identifier.trim().toLowerCase();
     if (!norm || typeof password !== 'string') {
       return { ok: false };
     }
 
-    const row = this.db
+    if (this.getMongoUri()) {
+      const col = await this.getMongoCollection();
+      const doc = await col.findOne({ $or: [{ username: norm }, { email: norm }] });
+      if (!doc) {
+        return { ok: false };
+      }
+      const valid = verifyPasswordHash(password, doc.passwordSalt, doc.passwordHash);
+      if (!valid) {
+        return { ok: false };
+      }
+      return { ok: true, user: docToSafeUser(doc) };
+    }
+
+    const db = this.getSqliteDb();
+    const row = db
       .prepare('SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1')
       .get(norm, norm) as UserRow | undefined;
 
@@ -247,11 +374,11 @@ class BankingUserStore {
     return { ok: true, user: rowToSafeUser(row) };
   }
 
-  public resetPassword(input: {
+  public async resetPassword(input: {
     username: string;
     email: string;
     newPassword: string;
-  }): { ok: true } | { ok: false; status: number; message: string } {
+  }): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
     const normUsername = input.username.trim().toLowerCase();
     const normEmail = input.email.trim().toLowerCase();
     const newPassword = input.newPassword;
@@ -271,7 +398,27 @@ class BankingUserStore {
       };
     }
 
-    const row = this.db
+    const { salt, hash } = hashPassword(newPassword);
+    const now = new Date().toISOString();
+
+    if (this.getMongoUri()) {
+      const col = await this.getMongoCollection();
+      const res = await col.updateOne(
+        { username: normUsername, email: normEmail },
+        { $set: { passwordSalt: salt, passwordHash: hash, updatedAt: now } }
+      );
+      if (res.matchedCount === 0) {
+        return {
+          ok: false,
+          status: 404,
+          message: 'No registered user matches that username and email.',
+        };
+      }
+      return { ok: true };
+    }
+
+    const db = this.getSqliteDb();
+    const row = db
       .prepare('SELECT id FROM users WHERE username = ? AND email = ? LIMIT 1')
       .get(normUsername, normEmail) as { id: string } | undefined;
 
@@ -283,10 +430,7 @@ class BankingUserStore {
       };
     }
 
-    const { salt, hash } = hashPassword(newPassword);
-    const now = new Date().toISOString();
-    this.db
-      .prepare('UPDATE users SET password_salt = ?, password_hash = ?, updated_at = ? WHERE id = ?')
+    db.prepare('UPDATE users SET password_salt = ?, password_hash = ?, updated_at = ? WHERE id = ?')
       .run(salt, hash, now, row.id);
 
     return { ok: true };
