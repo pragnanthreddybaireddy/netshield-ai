@@ -146,6 +146,22 @@ body,
   animation: ringSpinReverse 20s linear infinite;
 }
 
+.ns-loader-ring-outer {
+  animation: ringSpinSlow 4.5s linear infinite;
+}
+
+.ns-loader-ring-inner {
+  animation: ringSpinReverse 3s linear infinite;
+}
+
+.ns-loader-pulse {
+  animation: hotspotPulse 2s ease-in-out infinite;
+}
+
+.ns-loader-sweep {
+  animation: scanSweep 1.6s ease-in-out infinite;
+}
+
 .console-scan-bar {
   position: relative;
   overflow: hidden;
@@ -181,7 +197,11 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .arc-animated,
   .shield-spin-slow,
-  .shield-spin-reverse {
+  .shield-spin-reverse,
+  .ns-loader-ring-outer,
+  .ns-loader-ring-inner,
+  .ns-loader-pulse,
+  .ns-loader-sweep {
     animation: none;
   }
 }
