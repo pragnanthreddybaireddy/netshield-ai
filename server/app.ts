@@ -224,6 +224,7 @@ export function createApp(): express.Express {
     const username = String(req.body?.username || '');
     const email = String(req.body?.email || '');
     const password = String(req.body?.password || '');
+    const requestedRole = req.body?.role === 'Bank Staff' ? 'Bank Staff' : 'Customer Banking';
 
     if (Object.prototype.hasOwnProperty.call(USER_ASSIGNED_PORTAL, username.trim().toLowerCase())) {
       res.status(409).json({
@@ -233,7 +234,7 @@ export function createApp(): express.Express {
       return;
     }
 
-    const result = await userStore.register({ username, email, password });
+    const result = await userStore.register({ username, email, password, role: requestedRole });
     if (!result.ok) {
       res.status(result.status).json({
         registered: false,
@@ -245,7 +246,10 @@ export function createApp(): express.Express {
     res.status(201).json({
       registered: true,
       user: result.user,
-      message: 'Account created successfully. You can now sign in to Customer Banking.',
+      message:
+        requestedRole === 'Bank Staff'
+          ? 'Staff join request submitted! Bank Admin must verify your account before you can sign in.'
+          : 'Account created! Bank Staff must verify your account before you can sign in.',
     });
   });
 
@@ -372,8 +376,11 @@ export function createApp(): express.Express {
     }
 
     // 2. Enforce strict portal isolation: each username accesses only its respective portal
-    const assignedPortal = (await userStore.isRegisteredUsername(normUsername))
-      ? 'net-banking'
+    const registeredRole = await userStore.getRegisteredRole(normUsername);
+    const assignedPortal = registeredRole
+      ? registeredRole === 'Bank Staff'
+        ? 'staff-teller'
+        : 'net-banking'
       : USER_ASSIGNED_PORTAL[normUsername];
     if (assignedPortal !== undefined && assignedPortal !== portalId) {
       const resourcePath =
@@ -415,18 +422,57 @@ export function createApp(): express.Express {
 
     // 3. Verify credentials server-side (never forward or log raw passwords)
     let isValid = false;
+    let pendingVerificationMessage: string | null = null;
     let displayUsername = rawUsername;
+    let accountBalance: number | undefined;
+
     if (portalId === 'net-banking') {
-      const auth = await userStore.verifyLogin(normUsername, password);
-      isValid = auth.ok;
-      if (auth.user) {
-        displayUsername = auth.user.displayUsername;
+      const auth = await userStore.verifyLogin(normUsername, password, 'Customer Banking');
+      if (auth.pendingVerification) {
+        pendingVerificationMessage = 'Your account is pending verification by Bank Staff. Please wait for approval.';
+      } else {
+        isValid = auth.ok;
+        if (auth.user) {
+          displayUsername = auth.user.displayUsername;
+          accountBalance = auth.user.balance;
+        }
+      }
+    } else if (portalId === 'staff-teller') {
+      const matchesBuiltIn =
+        Boolean(portal.username) &&
+        normUsername === portal.username?.toLowerCase() &&
+        password === portal.password;
+      if (matchesBuiltIn) {
+        isValid = true;
+      } else {
+        const auth = await userStore.verifyLogin(normUsername, password, 'Bank Staff');
+        if (auth.pendingVerification) {
+          pendingVerificationMessage = 'Your Bank Staff account is pending verification by Bank Admin.';
+        } else {
+          isValid = auth.ok;
+          if (auth.user) {
+            displayUsername = auth.user.displayUsername;
+          }
+        }
       }
     } else {
       isValid =
         Boolean(portal.username) &&
         normUsername === portal.username?.toLowerCase() &&
         password === portal.password;
+    }
+
+    if (pendingVerificationMessage) {
+      res.status(403).json({
+        authenticated: false,
+        blocked: false,
+        pendingVerification: true,
+        failedLogins: 0,
+        sourceIp,
+        sourceGeoId,
+        message: pendingVerificationMessage,
+      });
+      return;
     }
 
     if (isValid) {
@@ -490,6 +536,7 @@ export function createApp(): express.Express {
       res.json({
         authenticated: true,
         username: displayUsername,
+        balance: accountBalance,
         decision: result.decision,
         blocked: false,
         failedLogins: 0,
@@ -618,6 +665,94 @@ export function createApp(): express.Express {
       message: authorized
         ? `Access granted to ${targetResource} (${portal.name}).`
         : `Unauthorized access: ${username} (${portal.name}) cannot open ${targetResource}. Blocked by NetShield AI.`,
+    });
+  });
+
+  // --- Role-Based Portal Workflows: Staff Verification, Admin Verification, & Money Transfers ---
+  app.get('/api/portal/staff/customers', async (_req, res) => {
+    const customers = await userStore.listUsersByRole('Customer Banking');
+    res.json({ customers });
+  });
+
+  app.post('/api/portal/staff/verify-user', async (req, res) => {
+    const username = String(req.body?.username || '').trim();
+    const approve = Boolean(req.body?.approve);
+    const result = await userStore.setVerificationStatus(username, 'Customer Banking', approve);
+    if (!result.ok) {
+      res.status(result.status).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  app.get('/api/portal/admin/staff', async (_req, res) => {
+    const staff = await userStore.listUsersByRole('Bank Staff');
+    res.json({ staff });
+  });
+
+  app.post('/api/portal/admin/verify-staff', async (req, res) => {
+    const username = String(req.body?.username || '').trim();
+    const approve = Boolean(req.body?.approve);
+    const result = await userStore.setVerificationStatus(username, 'Bank Staff', approve);
+    if (!result.ok) {
+      res.status(result.status).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  app.get('/api/portal/transactions', async (req, res) => {
+    const username = typeof req.query.username === 'string' ? req.query.username.trim() : undefined;
+    const transactions = await userStore.listTransactions(username || undefined);
+    const summary = username ? await userStore.getUserSummary(username) : null;
+    res.json({
+      transactions,
+      balance: summary?.balance,
+    });
+  });
+
+  app.post('/api/portal/transfer', async (req, res) => {
+    const fromUsername = String(req.body?.fromUsername || '').trim();
+    const toUsername = String(req.body?.toUsername || '').trim();
+    const amount = Number(req.body?.amount);
+    const note = String(req.body?.note || '').trim();
+    const sourceIp = getClientIp(req);
+    const sourceGeoId = getSourceGeoId(req.body?.sourceGeoId);
+
+    const result = await userStore.transferMoney({
+      fromUsername,
+      toUsername,
+      amount,
+      note,
+    });
+
+    if (!result.ok) {
+      res.status(result.status).json({
+        ok: false,
+        message: result.message,
+      });
+      return;
+    }
+
+    agentEngine.ingestExternalEvent({
+      scenario: 'normal',
+      sourceIp,
+      sourceGeoId,
+      portalName: 'Apex Bank · Money Transfer',
+      targetAccount: `${fromUsername.toLowerCase()} -> ${toUsername.toLowerCase()}`,
+      protocol: 'HTTPS',
+      port: 443,
+      failedLogins: 0,
+      dataTransferMB: 0.1,
+      isOffHours: false,
+      isTrustedSubnet: true,
+      isCriticalTarget: true,
+    });
+
+    res.json({
+      ok: true,
+      transaction: result.transaction,
+      senderBalance: result.senderBalance,
     });
   });
 

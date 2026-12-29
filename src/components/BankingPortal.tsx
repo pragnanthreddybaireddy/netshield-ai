@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRightLeft,
   CheckCircle2,
+  Clock,
   Download,
   KeyRound,
   Landmark,
@@ -10,10 +12,14 @@ import {
   LogOut,
   MapPin,
   RefreshCw,
+  Send,
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
+  UserCheck,
   UserPlus,
+  Users,
+  XCircle,
 } from 'lucide-react';
 
 interface LocationOption {
@@ -84,6 +90,30 @@ interface SessionInfo {
   clientIp: string;
   locationId: string;
   locationLabel: string;
+  balance?: number;
+}
+
+interface ManagedUserItem {
+  id: string;
+  username: string;
+  displayUsername: string;
+  email: string;
+  role: string;
+  verified: boolean;
+  balance: number;
+  createdAt: string;
+}
+
+interface TransactionItem {
+  id: string;
+  fromUsername: string;
+  fromDisplayUsername: string;
+  toUsername: string;
+  toDisplayUsername: string;
+  amount: number;
+  note: string;
+  status: 'completed' | 'flagged';
+  createdAt: string;
 }
 
 interface CaptchaChallenge {
@@ -130,6 +160,20 @@ export const BankingPortal: React.FC = () => {
   const [offHours, setOffHours] = useState(true);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
 
+  // Role-specific workspace states
+  const [customers, setCustomers] = useState<ManagedUserItem[]>([]);
+  const [staffList, setStaffList] = useState<ManagedUserItem[]>([]);
+  const [transactions, setTransactions] = useState<TransactionItem[]>([]);
+  const [customerBalance, setCustomerBalance] = useState<number>(50000);
+  const [roleDataLoading, setRoleDataLoading] = useState<boolean>(false);
+  const [roleActionMessage, setRoleActionMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Customer Send Money form
+  const [sendToUsername, setSendToUsername] = useState<string>('');
+  const [sendAmount, setSendAmount] = useState<string>('');
+  const [sendNote, setSendNote] = useState<string>('');
+  const [sendingMoney, setSendingMoney] = useState<boolean>(false);
+
   const selectedLocation =
     LOCATION_OPTIONS.find((loc) => loc.id === locationId) ?? LOCATION_OPTIONS[0];
 
@@ -175,13 +219,13 @@ export const BankingPortal: React.FC = () => {
   const switchAuthMode = (nextMode: AuthMode) => {
     setAuthMode(nextMode);
     setFeedback(null);
-    if (nextMode === 'register' || nextMode === 'forgot') {
-      setSelectedPortalId('net-banking');
-    }
     if (nextMode === 'forgot') {
+      setSelectedPortalId('net-banking');
       setNotRobotChecked(false);
       setCaptcha(null);
       setCaptchaAnswer('');
+    } else if (nextMode === 'register' && selectedPortalId !== 'staff-teller') {
+      setSelectedPortalId('net-banking');
     }
   };
 
@@ -254,10 +298,28 @@ export const BankingPortal: React.FC = () => {
           clientIp: data.sourceIp,
           locationId,
           locationLabel: locLabel,
+          balance: typeof data.balance === 'number' ? data.balance : undefined,
         });
+        if (typeof data.balance === 'number') {
+          setCustomerBalance(data.balance);
+        }
         setPassword('');
         setFeedback(null);
         setExportStatus(null);
+        setRoleActionMessage(null);
+        return;
+      }
+
+      if (data.pendingVerification) {
+        setFeedback({
+          type: 'suspicious',
+          title: 'Account Pending Verification',
+          message:
+            data.message ??
+            'Your account is waiting for verification before you can sign in.',
+          clientIp: data.sourceIp,
+          locationLabel: locLabel,
+        });
         return;
       }
 
@@ -307,6 +369,7 @@ export const BankingPortal: React.FC = () => {
     if (submitting) return;
     setSubmitting(true);
     setFeedback(null);
+    const registerRole = selectedPortalId === 'staff-teller' ? 'Bank Staff' : 'Customer Banking';
     try {
       const res = await fetch('/api/portal/register', {
         method: 'POST',
@@ -315,6 +378,7 @@ export const BankingPortal: React.FC = () => {
           username: regUsername.trim(),
           email: regEmail.trim(),
           password: regPassword,
+          role: registerRole,
         }),
       });
       const data = await res.json();
@@ -328,7 +392,7 @@ export const BankingPortal: React.FC = () => {
       }
 
       const createdUsername = data.user?.displayUsername || regUsername.trim();
-      setSelectedPortalId('net-banking');
+      setSelectedPortalId(registerRole === 'Bank Staff' ? 'staff-teller' : 'net-banking');
       setAuthMode('login');
       setUsername(createdUsername);
       setPassword('');
@@ -337,8 +401,10 @@ export const BankingPortal: React.FC = () => {
       setRegPassword('');
       setFeedback({
         type: 'success',
-        title: 'Account Registered',
-        message: data.message ?? 'Your account is ready. Please sign in to Customer Banking.',
+        title: registerRole === 'Bank Staff' ? 'Staff Join Submitted' : 'Account Registered',
+        message:
+          data.message ??
+          'Your account is registered and awaiting verification.',
       });
     } catch {
       setFeedback({
@@ -484,6 +550,146 @@ export const BankingPortal: React.FC = () => {
     setExportStatus(`Authorized: opened ${targetResource} safely (${locLabel} — ALLOW).`);
   };
 
+  const loadRoleData = async (activeSession: SessionInfo) => {
+    setRoleDataLoading(true);
+    try {
+      if (activeSession.portalId === 'net-banking') {
+        const res = await fetch(
+          `/api/portal/transactions?username=${encodeURIComponent(activeSession.username)}`
+        );
+        const data = await res.json();
+        setTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+        if (typeof data.balance === 'number') {
+          setCustomerBalance(data.balance);
+        }
+      } else if (activeSession.portalId === 'staff-teller') {
+        const res = await fetch('/api/portal/staff/customers');
+        const data = await res.json();
+        setCustomers(Array.isArray(data.customers) ? data.customers : []);
+      } else if (activeSession.portalId === 'wire-approval') {
+        const res = await fetch('/api/portal/transactions');
+        const data = await res.json();
+        setTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+      } else if (activeSession.portalId === 'bank-admin') {
+        const [staffRes, custRes, txRes] = await Promise.all([
+          fetch('/api/portal/admin/staff'),
+          fetch('/api/portal/staff/customers'),
+          fetch('/api/portal/transactions'),
+        ]);
+        const [staffData, custData, txData] = await Promise.all([
+          staffRes.json(),
+          custRes.json(),
+          txRes.json(),
+        ]);
+        setStaffList(Array.isArray(staffData.staff) ? staffData.staff : []);
+        setCustomers(Array.isArray(custData.customers) ? custData.customers : []);
+        setTransactions(Array.isArray(txData.transactions) ? txData.transactions : []);
+      }
+    } catch {
+      // Ignore transient fetch errors
+    } finally {
+      setRoleDataLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (session) {
+      void loadRoleData(session);
+    }
+  }, [session?.portalId, session?.username]);
+
+  const handleVerifyCustomer = async (targetUsername: string, approve: boolean) => {
+    if (!session) return;
+    setRoleActionMessage(null);
+    try {
+      const res = await fetch('/api/portal/staff/verify-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: targetUsername, approve }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setRoleActionMessage({ type: 'err', text: data.message || 'Verification action failed.' });
+        return;
+      }
+      setRoleActionMessage({
+        type: 'ok',
+        text: approve
+          ? `Customer "${targetUsername}" verified and activated.`
+          : `Pending customer "${targetUsername}" rejected and removed.`,
+      });
+      await loadRoleData(session);
+    } catch {
+      setRoleActionMessage({ type: 'err', text: 'Failed to update customer verification.' });
+    }
+  };
+
+  const handleVerifyStaff = async (targetUsername: string, approve: boolean) => {
+    if (!session) return;
+    setRoleActionMessage(null);
+    try {
+      const res = await fetch('/api/portal/admin/verify-staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: targetUsername, approve }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setRoleActionMessage({ type: 'err', text: data.message || 'Staff verification failed.' });
+        return;
+      }
+      setRoleActionMessage({
+        type: 'ok',
+        text: approve
+          ? `Bank Staff "${targetUsername}" verified and approved.`
+          : `Pending Bank Staff "${targetUsername}" rejected and removed.`,
+      });
+      await loadRoleData(session);
+    } catch {
+      setRoleActionMessage({ type: 'err', text: 'Failed to update staff verification.' });
+    }
+  };
+
+  const handleSendMoney = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || sendingMoney) return;
+    setSendingMoney(true);
+    setRoleActionMessage(null);
+    try {
+      const res = await fetch('/api/portal/transfer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fromUsername: session.username,
+          toUsername: sendToUsername.trim(),
+          amount: Number(sendAmount),
+          note: sendNote.trim(),
+          sourceGeoId: locationId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setRoleActionMessage({ type: 'err', text: data.message || 'Transfer failed.' });
+        return;
+      }
+      if (typeof data.senderBalance === 'number') {
+        setCustomerBalance(data.senderBalance);
+      }
+      setSendToUsername('');
+      setSendAmount('');
+      setSendNote('');
+      setRoleActionMessage({
+        type: 'ok',
+        text: `Sent ₹${Number(data.transaction.amount).toLocaleString('en-IN')} to ${data.transaction.toDisplayUsername} (${data.transaction.id}).`,
+      });
+      await loadRoleData(session);
+    } catch {
+      setRoleActionMessage({ type: 'err', text: 'Unable to complete transfer.' });
+    } finally {
+      setSendingMoney(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#07111e] text-[#e8eef7] flex flex-col">
       {/* Top Institutional Bank Bar */}
@@ -522,20 +728,24 @@ export const BankingPortal: React.FC = () => {
               </div>
               <h1 className="text-2xl font-semibold text-white mt-2">
                 {authMode === 'register'
-                  ? 'Register — Customer Banking'
+                  ? selectedPortalId === 'staff-teller'
+                    ? 'New Staff Join — Bank Staff'
+                    : 'Register — Customer Banking'
                   : authMode === 'forgot'
                     ? 'Reset Password'
                     : selectedPortal.name}
               </h1>
               <p className="text-sm text-[#94adc7] mt-1">
                 {authMode === 'register'
-                  ? 'Create a new Customer Banking account. Only registered users can sign in.'
+                  ? selectedPortalId === 'staff-teller'
+                    ? 'Submit a new Bank Staff join request. Bank Admin must verify your account before login.'
+                    : 'Create a new Customer Banking account. Bank Staff must verify your account before login.'
                   : authMode === 'forgot'
                     ? 'Verify your registered username, email, and complete the CAPTCHA to set a new password.'
                     : 'Sign in with your banking credentials. Repeated failed attempts are automatically evaluated by ShieldX.'}
               </p>
 
-              {/* Auth Mode Tabs (Register & Forgot Password are for Customer Banking only) */}
+              {/* Auth Mode Tabs */}
               <div className="mt-4 flex items-center justify-between gap-2 border-b border-white/10 pb-3">
                 <div className="flex items-center gap-2">
                   <button
@@ -575,8 +785,21 @@ export const BankingPortal: React.FC = () => {
                       </button>
                     </>
                   )}
+                  {selectedPortalId === 'staff-teller' && (
+                    <button
+                      type="button"
+                      onClick={() => switchAuthMode('register')}
+                      className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                        authMode === 'register'
+                          ? 'bg-[#0ea5e9] text-[#031221]'
+                          : 'text-[#9cb4cc] hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      New Staff Join
+                    </button>
+                  )}
                 </div>
-                {selectedPortalId !== 'net-banking' && (
+                {(selectedPortalId === 'wire-approval' || selectedPortalId === 'bank-admin') && (
                   <span className="text-[11px] text-[#8ba5c0]">
                     Pre-configured role
                   </span>
@@ -911,8 +1134,8 @@ export const BankingPortal: React.FC = () => {
             </div>
           </div>
         ) : (
-          /* Authenticated Banking Portal Workspace */
-          <div className="w-full max-w-[820px] rounded-xl border border-white/12 bg-[#0c1d33] p-6 sm:p-8 space-y-6">
+          /* Role-Specific Authenticated Banking Portal Workspace */
+          <div className="w-full max-w-[920px] rounded-xl border border-white/12 bg-[#0c1d33] p-6 sm:p-8 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
               <div>
                 <div className="flex items-center gap-2 text-xs text-[#6ee7b7]">
@@ -926,93 +1149,555 @@ export const BankingPortal: React.FC = () => {
                   {session.role} · Client IP {session.clientIp} · {selectedLocation.label}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSession(null);
-                  setExportStatus(null);
-                }}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/15 text-xs text-[#c7d9ea] hover:border-white/35 hover:text-white cursor-pointer"
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void loadRoleData(session)}
+                  disabled={roleDataLoading}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/15 text-xs text-[#7dd3fc] hover:border-[#38bdf8]/60 hover:text-white cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${roleDataLoading ? 'animate-spin' : ''}`} />
+                  Refresh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSession(null);
+                    setExportStatus(null);
+                    setRoleActionMessage(null);
+                  }}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/15 text-xs text-[#c7d9ea] hover:border-white/35 hover:text-white cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+              </div>
+            </div>
+
+            {roleActionMessage && (
+              <div
+                className={`rounded-lg border px-4 py-3 text-xs flex items-center gap-2.5 ${
+                  roleActionMessage.type === 'ok'
+                    ? 'border-[#10b981]/55 bg-[#10b981]/12 text-[#a7f3d0]'
+                    : 'border-[#ff4d6d]/60 bg-[#ff4d6d]/12 text-[#ffc2cd]'
+                }`}
               >
-                <LogOut className="w-3.5 h-3.5" />
-                Sign Out
-              </button>
-            </div>
+                {roleActionMessage.type === 'ok' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{roleActionMessage.text}</span>
+              </div>
+            )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
-                <div className="text-xs text-[#8aa5c0]">Primary Vault Balance</div>
-                <div className="text-2xl font-semibold text-white mt-1 tabular-nums">₹48,25,400</div>
-              </div>
-              <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
-                <div className="text-xs text-[#8aa5c0]">Pending Transfers</div>
-                <div className="text-2xl font-semibold text-white mt-1 tabular-nums">3</div>
-              </div>
-              <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
-                <div className="text-xs text-[#8aa5c0]">Security Guard</div>
-                <div className="text-2xl font-semibold text-[#6ee7b7] mt-1">Active</div>
-              </div>
-            </div>
-
-            {/* Data Export Trigger for Unusual Data Transfer Demo */}
-            <div className="rounded-lg border border-white/10 bg-[#081525] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-white">Report & Ledger Exports</h2>
-                  <p className="text-xs text-[#8ea8c2] mt-0.5">
-                    Large exports are evaluated by ShieldX before download completes.
-                  </p>
+            {/* 1. CUSTOMER BANKING INTERFACE */}
+            {session.portalId === 'net-banking' && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Available Balance</div>
+                    <div className="text-2xl font-semibold text-white mt-1 tabular-nums">
+                      ₹{customerBalance.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Account Verification</div>
+                    <div className="text-lg font-semibold text-[#6ee7b7] mt-1 flex items-center gap-1.5">
+                      <UserCheck className="w-4 h-4" />
+                      Verified by Staff
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">My Transfers</div>
+                    <div className="text-2xl font-semibold text-white mt-1 tabular-nums">
+                      {transactions.length}
+                    </div>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-4">
-                  <select
-                    aria-label="Export location"
-                    value={locationId}
-                    onChange={(e) => setLocationId(e.target.value)}
-                    className="rounded-md border border-white/15 bg-[#0c1d33] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#38bdf8] cursor-pointer"
+
+                {/* Send Money by Username */}
+                <form
+                  onSubmit={handleSendMoney}
+                  className="rounded-lg border border-[#38bdf8]/30 bg-[#081525] p-5 space-y-4"
+                >
+                  <div className="flex items-center gap-2">
+                    <Send className="w-4 h-4 text-[#38bdf8]" />
+                    <h2 className="text-sm font-semibold text-white">Send Money by Username</h2>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs text-[#adc2d8] mb-1">Recipient Username</label>
+                      <input
+                        type="text"
+                        required
+                        value={sendToUsername}
+                        onChange={(e) => setSendToUsername(e.target.value)}
+                        placeholder="e.g. john.doe"
+                        className="w-full rounded-lg border border-white/15 bg-[#0c1d33] px-3 py-2 text-sm text-white placeholder-[#56718e] focus:outline-none focus:border-[#38bdf8]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-[#adc2d8] mb-1">Amount (₹)</label>
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        step="1"
+                        value={sendAmount}
+                        onChange={(e) => setSendAmount(e.target.value)}
+                        placeholder="500"
+                        className="w-full rounded-lg border border-white/15 bg-[#0c1d33] px-3 py-2 text-sm text-white placeholder-[#56718e] focus:outline-none focus:border-[#38bdf8]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-[#adc2d8] mb-1">Note (optional)</label>
+                      <input
+                        type="text"
+                        value={sendNote}
+                        onChange={(e) => setSendNote(e.target.value)}
+                        placeholder="Rent, dinner, etc."
+                        className="w-full rounded-lg border border-white/15 bg-[#0c1d33] px-3 py-2 text-sm text-white placeholder-[#56718e] focus:outline-none focus:border-[#38bdf8]"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={sendingMoney}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#0ea5e9] hover:bg-[#38bdf8] disabled:bg-[#1e3a5f] text-[#031221] font-semibold px-4 py-2 text-xs transition-colors cursor-pointer"
                   >
-                    {LOCATION_OPTIONS.map((loc) => (
-                      <option key={loc.id} value={loc.id} className="bg-[#071220] text-white">
-                        {loc.label}
-                      </option>
-                    ))}
-                  </select>
-                  <label className="flex items-center gap-2 text-xs text-[#cbdbe9] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={offHours}
-                      onChange={(e) => setOffHours(e.target.checked)}
-                      className="accent-[#38bdf8]"
-                    />
-                    Simulate off-hours window
-                  </label>
-                </div>
-              </div>
+                    <Send className="w-3.5 h-3.5" />
+                    {sendingMoney ? 'Sending...' : 'Send Money'}
+                  </button>
+                </form>
 
-              <div className="flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleExport('statement')}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#38bdf8]/45 bg-[#38bdf8]/10 text-xs font-medium text-[#bae6fd] hover:bg-[#38bdf8]/20 cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  Download Monthly Statement (12 MB)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleExport('bulk_ledger')}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#f59e0b]/55 bg-[#f59e0b]/10 text-xs font-medium text-[#fde68a] hover:bg-[#f59e0b]/20 cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  Export Full Customer Ledger (850 MB)
-                </button>
-              </div>
-
-              {exportStatus && (
-                <div className="rounded-md border border-white/15 bg-[#0c1d33] px-3.5 py-2.5 text-xs font-mono text-[#e2e8f0]">
-                  {exportStatus}
+                {/* Customer Transaction History */}
+                <div className="rounded-lg border border-white/10 bg-[#081525] p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                      <ArrowRightLeft className="w-4 h-4 text-[#38bdf8]" />
+                      My Transaction History
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => handleExport('statement')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#38bdf8]/40 bg-[#38bdf8]/10 text-xs text-[#bae6fd] hover:bg-[#38bdf8]/20 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download Statement
+                    </button>
+                  </div>
+                  {transactions.length === 0 ? (
+                    <div className="text-xs text-[#8ea8c2] py-3">
+                      No transactions yet. Send money to another verified customer username above.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="text-[#8aa5c0] border-b border-white/10">
+                          <tr>
+                            <th className="py-2 pr-3">ID</th>
+                            <th className="py-2 pr-3">Type</th>
+                            <th className="py-2 pr-3">Counterparty</th>
+                            <th className="py-2 pr-3">Amount</th>
+                            <th className="py-2 pr-3">Note</th>
+                            <th className="py-2">Time</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {transactions.map((tx) => {
+                            const isSent = tx.fromUsername === session.username.toLowerCase();
+                            return (
+                              <tr key={tx.id}>
+                                <td className="py-2 pr-3 font-mono text-[#94adc7]">{tx.id}</td>
+                                <td className="py-2 pr-3">
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                                      isSent
+                                        ? 'bg-[#f59e0b]/15 text-[#fde68a]'
+                                        : 'bg-[#10b981]/15 text-[#6ee7b7]'
+                                    }`}
+                                  >
+                                    {isSent ? 'Sent' : 'Received'}
+                                  </span>
+                                </td>
+                                <td className="py-2 pr-3 text-white">
+                                  {isSent ? tx.toDisplayUsername : tx.fromDisplayUsername}
+                                </td>
+                                <td className="py-2 pr-3 font-mono text-white">
+                                  {isSent ? '-' : '+'}₹{tx.amount.toLocaleString('en-IN')}
+                                </td>
+                                <td className="py-2 pr-3 text-[#9cb4cc]">{tx.note || '—'}</td>
+                                <td className="py-2 text-[#8aa5c0]">
+                                  {new Date(tx.createdAt).toLocaleString()}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {exportStatus && (
+                    <div className="rounded-md border border-white/15 bg-[#0c1d33] px-3.5 py-2 text-xs font-mono text-[#e2e8f0]">
+                      {exportStatus}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
+
+            {/* 2. BANK STAFF INTERFACE (Verify New Registered Customers) */}
+            {session.portalId === 'staff-teller' && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Pending Customer Verifications</div>
+                    <div className="text-2xl font-semibold text-[#fbbf24] mt-1 tabular-nums">
+                      {customers.filter((c) => !c.verified).length}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Verified Customers</div>
+                    <div className="text-2xl font-semibold text-[#6ee7b7] mt-1 tabular-nums">
+                      {customers.filter((c) => c.verified).length}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Security Guard</div>
+                    <div className="text-2xl font-semibold text-[#6ee7b7] mt-1">Active</div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-white/10 bg-[#081525] p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                        <Users className="w-4 h-4 text-[#38bdf8]" />
+                        Customer Registration Verification Queue
+                      </h2>
+                      <p className="text-xs text-[#8ea8c2] mt-0.5">
+                        Newly registered Customer Banking users require Bank Staff approval before they can sign in or transfer funds.
+                      </p>
+                    </div>
+                  </div>
+
+                  {customers.length === 0 ? (
+                    <div className="text-xs text-[#8ea8c2] py-3">No registered customers yet.</div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="text-[#8aa5c0] border-b border-white/10">
+                          <tr>
+                            <th className="py-2 pr-3">Username</th>
+                            <th className="py-2 pr-3">Email</th>
+                            <th className="py-2 pr-3">Balance</th>
+                            <th className="py-2 pr-3">Status</th>
+                            <th className="py-2">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {customers.map((c) => (
+                            <tr key={c.id}>
+                              <td className="py-2.5 pr-3 font-medium text-white">{c.displayUsername}</td>
+                              <td className="py-2.5 pr-3 text-[#9cb4cc]">{c.email}</td>
+                              <td className="py-2.5 pr-3 font-mono text-white">
+                                ₹{c.balance.toLocaleString('en-IN')}
+                              </td>
+                              <td className="py-2.5 pr-3">
+                                {c.verified ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#10b981]/15 text-[#6ee7b7]">
+                                    <CheckCircle2 className="w-3 h-3" /> Verified
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#f59e0b]/15 text-[#fde68a]">
+                                    <Clock className="w-3 h-3" /> Pending
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5">
+                                {!c.verified ? (
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleVerifyCustomer(c.username, true)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#10b981] text-[#031221] font-semibold hover:bg-[#34d399] cursor-pointer"
+                                    >
+                                      <UserCheck className="w-3 h-3" /> Verify
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleVerifyCustomer(c.username, false)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#ff4d6d]/50 text-[#ffc2cd] hover:bg-[#ff4d6d]/15 cursor-pointer"
+                                    >
+                                      <XCircle className="w-3 h-3" /> Reject
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="text-[#64748b]">Approved</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* 3. MONEY TRANSFER INTERFACE (View All Amount Transactions) */}
+            {session.portalId === 'wire-approval' && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Total Transactions</div>
+                    <div className="text-2xl font-semibold text-white mt-1 tabular-nums">
+                      {transactions.length}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Total Volume Transferred</div>
+                    <div className="text-2xl font-semibold text-[#6ee7b7] mt-1 tabular-nums">
+                      ₹{transactions.reduce((acc, t) => acc + t.amount, 0).toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Flagged High-Value</div>
+                    <div className="text-2xl font-semibold text-[#fbbf24] mt-1 tabular-nums">
+                      {transactions.filter((t) => t.status === 'flagged').length}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-white/10 bg-[#081525] p-5 space-y-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                      <ArrowRightLeft className="w-4 h-4 text-[#38bdf8]" />
+                      Bank Amount Transactions Ledger
+                    </h2>
+                    <p className="text-xs text-[#8ea8c2] mt-0.5">
+                      Live monitor of all customer-to-customer amount transfers across Apex Trust Bank.
+                    </p>
+                  </div>
+                  {transactions.length === 0 ? (
+                    <div className="text-xs text-[#8ea8c2] py-3">
+                      No customer money transfers recorded yet.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="text-[#8aa5c0] border-b border-white/10">
+                          <tr>
+                            <th className="py-2 pr-3">Transaction ID</th>
+                            <th className="py-2 pr-3">From User</th>
+                            <th className="py-2 pr-3">To User</th>
+                            <th className="py-2 pr-3">Amount</th>
+                            <th className="py-2 pr-3">Note</th>
+                            <th className="py-2 pr-3">Status</th>
+                            <th className="py-2">Time</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {transactions.map((tx) => (
+                            <tr key={tx.id}>
+                              <td className="py-2 pr-3 font-mono text-[#94adc7]">{tx.id}</td>
+                              <td className="py-2 pr-3 text-white">{tx.fromDisplayUsername}</td>
+                              <td className="py-2 pr-3 text-white">{tx.toDisplayUsername}</td>
+                              <td className="py-2 pr-3 font-mono font-semibold text-[#6ee7b7]">
+                                ₹{tx.amount.toLocaleString('en-IN')}
+                              </td>
+                              <td className="py-2 pr-3 text-[#9cb4cc]">{tx.note || '—'}</td>
+                              <td className="py-2 pr-3">
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                                    tx.status === 'flagged'
+                                      ? 'bg-[#f59e0b]/15 text-[#fde68a]'
+                                      : 'bg-[#10b981]/15 text-[#6ee7b7]'
+                                  }`}
+                                >
+                                  {tx.status}
+                                </span>
+                              </td>
+                              <td className="py-2 text-[#8aa5c0]">
+                                {new Date(tx.createdAt).toLocaleString()}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* 4. BANK ADMIN INTERFACE (Verify New-Join Bank Staff + System Overview) */}
+            {session.portalId === 'bank-admin' && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Pending Staff Joins</div>
+                    <div className="text-2xl font-semibold text-[#fbbf24] mt-1 tabular-nums">
+                      {staffList.filter((s) => !s.verified).length}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Verified Staff</div>
+                    <div className="text-2xl font-semibold text-[#6ee7b7] mt-1 tabular-nums">
+                      {staffList.filter((s) => s.verified).length}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Total Customers</div>
+                    <div className="text-2xl font-semibold text-white mt-1 tabular-nums">
+                      {customers.length}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-[#081525] p-4">
+                    <div className="text-xs text-[#8aa5c0]">Total Transfers</div>
+                    <div className="text-2xl font-semibold text-white mt-1 tabular-nums">
+                      {transactions.length}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-white/10 bg-[#081525] p-5 space-y-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-[#38bdf8]" />
+                      New-Join Bank Staff Verification
+                    </h2>
+                    <p className="text-xs text-[#8ea8c2] mt-0.5">
+                      New Bank Staff members must be verified by Bank Admin before they can access the Bank Staff console.
+                    </p>
+                  </div>
+
+                  {staffList.length === 0 ? (
+                    <div className="text-xs text-[#8ea8c2] py-3">
+                      No new-join Bank Staff requests yet.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="text-[#8aa5c0] border-b border-white/10">
+                          <tr>
+                            <th className="py-2 pr-3">Staff Username</th>
+                            <th className="py-2 pr-3">Email</th>
+                            <th className="py-2 pr-3">Status</th>
+                            <th className="py-2">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {staffList.map((s) => (
+                            <tr key={s.id}>
+                              <td className="py-2.5 pr-3 font-medium text-white">{s.displayUsername}</td>
+                              <td className="py-2.5 pr-3 text-[#9cb4cc]">{s.email}</td>
+                              <td className="py-2.5 pr-3">
+                                {s.verified ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#10b981]/15 text-[#6ee7b7]">
+                                    <CheckCircle2 className="w-3 h-3" /> Verified
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#f59e0b]/15 text-[#fde68a]">
+                                    <Clock className="w-3 h-3" /> Pending Approval
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5">
+                                {!s.verified ? (
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleVerifyStaff(s.username, true)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#10b981] text-[#031221] font-semibold hover:bg-[#34d399] cursor-pointer"
+                                    >
+                                      <UserCheck className="w-3 h-3" /> Verify Staff
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleVerifyStaff(s.username, false)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#ff4d6d]/50 text-[#ffc2cd] hover:bg-[#ff4d6d]/15 cursor-pointer"
+                                    >
+                                      <XCircle className="w-3 h-3" /> Reject
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="text-[#64748b]">Active Staff</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* Data Export Trigger (Staff, Money Transfer, Admin) */}
+            {session.portalId !== 'net-banking' && (
+              <div className="rounded-lg border border-white/10 bg-[#081525] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-white">Report & Ledger Exports</h2>
+                    <p className="text-xs text-[#8ea8c2] mt-0.5">
+                      Large exports are evaluated by ShieldX before download completes.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <select
+                      aria-label="Export location"
+                      value={locationId}
+                      onChange={(e) => setLocationId(e.target.value)}
+                      className="rounded-md border border-white/15 bg-[#0c1d33] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#38bdf8] cursor-pointer"
+                    >
+                      {LOCATION_OPTIONS.map((loc) => (
+                        <option key={loc.id} value={loc.id} className="bg-[#071220] text-white">
+                          {loc.label}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="flex items-center gap-2 text-xs text-[#cbdbe9] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={offHours}
+                        onChange={(e) => setOffHours(e.target.checked)}
+                        className="accent-[#38bdf8]"
+                      />
+                      Simulate off-hours window
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleExport('statement')}
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#38bdf8]/45 bg-[#38bdf8]/10 text-xs font-medium text-[#bae6fd] hover:bg-[#38bdf8]/20 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    Download Monthly Statement (12 MB)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExport('bulk_ledger')}
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#f59e0b]/55 bg-[#f59e0b]/10 text-xs font-medium text-[#fde68a] hover:bg-[#f59e0b]/20 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    Export Full Customer Ledger (850 MB)
+                  </button>
+                </div>
+
+                {exportStatus && (
+                  <div className="rounded-md border border-white/15 bg-[#0c1d33] px-3.5 py-2.5 text-xs font-mono text-[#e2e8f0]">
+                    {exportStatus}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Restricted Banking Pages Trigger for Unauthorized Access Demo */}
             <div className="rounded-lg border border-white/10 bg-[#081525] p-5 space-y-3">
